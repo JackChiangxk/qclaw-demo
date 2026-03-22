@@ -1,0 +1,529 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>数梦Claw - AI原生数据开发平台</title>
+<script src="https://d3js.org/d3.v7.min.js"></script>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;background:#09090b;color:#fafafa;display:flex;height:100vh;overflow:hidden}
+::-webkit-scrollbar{width:6px}
+::-webkit-scrollbar-track{background:#18181b}
+::-webkit-scrollbar-thumb{background:#3f3f46;border-radius:3px}
+.sidebar{width:240px;background:#18181b;border-right:1px solid #27272a;padding:12px 0;overflow-y:auto;flex-shrink:0}
+.logo{padding:12px 20px;font-size:15px;font-weight:700;background:linear-gradient(90deg,#6366f1,#a855f7);-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+.logo-sub{font-size:9px;color:#52525b;padding:0 20px 10px}
+.nav-title{font-size:9px;color:#52525b;padding:10px 16px 6px;text-transform:uppercase;letter-spacing:0.5px}
+.nav-item{padding:8px 12px;font-size:12px;cursor:pointer;display:flex;align-items:center;gap:8px;color:#a1a1aa;border-radius:6px;margin:2px 8px;transition:all .15s}
+.nav-item:hover{background:rgba(99,102,241,.1)}
+.nav-item.active{background:rgba(99,102,241,.15);border-left:2px solid #6366f1;color:#fff}
+.nav-item .badge{margin-left:auto;font-size:9px;padding:2px 6px;background:#6366f1;border-radius:8px}
+.nav-item .icon{font-size:14px}
+.main{flex:1;display:flex;flex-direction:column;overflow:hidden;min-width:0}
+.header{padding:12px 20px;border-bottom:1px solid #27272a;display:flex;justify-content:space-between;align-items:center;flex-shrink:0}
+.header-title{font-size:14px;font-weight:600}
+.search-box{display:flex;align-items:center;gap:6px;padding:6px 12px;background:#18181b;border:1px solid #27272a;border-radius:8px}
+.search-box input{background:none;border:none;outline:none;color:#fafafa;font-size:12px;width:180px}
+.btn{padding:6px 14px;background:linear-gradient(90deg,#6366f1,#8b5cf6);border:none;border-radius:6px;color:#fff;font-size:11px;cursor:pointer;font-weight:500;white-space:nowrap}
+.btn:hover{transform:translateY(-1px);box-shadow:0 2px 8px rgba(99,102,241,.3)}
+.btn-sm{padding:4px 10px;font-size:10px}
+.btn-outline{background:transparent;border:1px solid #3f3f46;color:#a1a1aa}
+.btn-outline:hover{background:#27272a;border-color:#6366f1;color:#fff}
+.btn-danger{background:linear-gradient(90deg,#ef4444,#dc2626)}
+.btn-green{background:linear-gradient(90deg,#22c55e,#16a34a)}
+.btn-ai{background:linear-gradient(90deg,#8b5cf6,#a855f7)}
+.content{flex:1;overflow-y:auto;padding:20px;background:#0a0a0f}
+.page{display:none}
+.page.active{display:block}
+.hero{background:linear-gradient(135deg,rgba(99,102,241,.12),rgba(139,92,246,.06));border:1px solid rgba(99,102,241,.2);border-radius:20px;padding:24px;margin-bottom:20px}
+.hero-title{font-size:22px;font-weight:700;margin-bottom:8px}
+.hero-desc{color:#a1a1aa;font-size:13px;margin-bottom:16px;max-width:520px;line-height:1.6}
+.section-title{font-size:14px;font-weight:600;margin-bottom:14px;display:flex;justify-content:space-between;align-items:center}
+.section-title .count{font-size:11px;color:#71717a;font-weight:400}
+.stats{grid-template-columns:repeat(4,1fr);gap:12px;display:grid;margin-bottom:20px}
+.stat{background:#1c1c21;border:1px solid #27272a;border-radius:10px;padding:14px;text-align:center}
+.stat-value{font-size:20px;font-weight:700;background:linear-gradient(90deg,#fafafa,#d4d4d8);-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+.stat-label{font-size:10px;color:#71717a;margin-top:4px}
+.grid{grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px;display:grid}
+.grid2{grid-template-columns:repeat(2,1fr);gap:16px;display:grid}
+.grid3{grid-template-columns:repeat(3,1fr);gap:12px;display:grid}
+.card{background:#18181b;border:1px solid #27272a;border-radius:12px;padding:16px;margin-bottom:16px}
+.card-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+.card-title{font-size:13px;font-weight:600}
+.card-more{font-size:11px;color:#71717a;cursor:pointer}
+.tabs{display:flex;gap:3px;background:#1c1c21;padding:3px;border-radius:6px;margin-bottom:12px;width:fit-content}
+.tab{padding:5px 12px;font-size:10px;border-radius:5px;cursor:pointer;color:#71717a}
+.tab.active{background:#6366f1;color:#fff}
+.item{background:#1c1c21;border:1px solid #27272a;border-radius:10px;padding:12px;cursor:pointer;transition:all .2s;margin-bottom:8px}
+.item:hover{transform:translateY(-2px);border-color:#6366f1}
+.item-name{font-size:12px;font-weight:600;margin-bottom:4px;display:flex;align-items:center;gap:6px}
+.item-desc{font-size:11px;color:#71717a;margin-bottom:6px}
+.item-meta{font-size:10px;color:#52525b}
+.tag{padding:2px 6px;background:rgba(99,102,241,.2);border-radius:4px;font-size:9px;color:#a5b4fc}
+.tag.green{background:rgba(34,197,94,.2);color:#4ade80}
+.tag.yellow{background:rgba(234,179,8,.2);color:#facc15}
+.tag.red{background:rgba(239,68,68,.2);color:#f87171}
+.tag.orange{background:rgba(249,115,22,.2);color:#fb923c}
+textarea{width:100%;padding:10px;background:#0c0c0e;border:1px solid #27272a;border-radius:8px;color:#fafafa;font-size:12px;min-height:70px;resize:vertical;font-family:inherit;margin-bottom:10px;line-height:1.5}
+textarea:focus{outline:none;border-color:#6366f1}
+.code-block{background:#050505;border:1px solid #27272a;border-radius:8px;padding:12px;font-family:'SF Mono',Monaco,monospace;font-size:11px;line-height:1.6;margin:10px 0;overflow-x:auto;white-space:pre}
+.kw{color:#f472b6}.fn{color:#22d3ee}.str{color:#a5f3fc}.cm{color:#52525b}
+table{width:100%;border-collapse:collapse;font-size:11px}
+th,td{padding:10px;text-align:left;border-bottom:1px solid #27272a}
+th{background:#1f1f23;color:#a1a1aa;font-weight:500;font-size:10px;text-transform:uppercase}
+tr:hover td{background:rgba(99,102,241,.03)}
+.badge-dot{display:inline-block;width:6px;height:6px;border-radius:50%;margin-right:4px}
+.badge-dot.green{background:#22c55e}
+.badge-dot.red{background:#ef4444}
+.badge-dot.yellow{background:#facc15}
+.badge-dot.blue{background:#6366f1}
+.alert{background:rgba(239,68,68,.05);border:1px solid rgba(239,68,68,.2);border-radius:8px;padding:10px;margin-bottom:10px}
+.alert.warning{background:rgba(234,179,8,.05);border-color:rgba(234,179,8,.2)}
+.alert.info{background:rgba(59,130,246,.05);border-color:rgba(59,130,246,.2)}
+.alert.success{background:rgba(34,197,94,.05);border-color:rgba(34,197,94,.2)}
+.alert-title{font-size:11px;font-weight:500;margin-bottom:2px}
+.alert-desc{font-size:10px;color:#71717a}
+.form-group{margin-bottom:12px}
+.form-label{display:block;font-size:10px;color:#71717a;margin-bottom:4px}
+.form-input{width:100%;padding:8px 10px;background:#0c0c0e;border:1px solid #27272a;border-radius:6px;color:#fafafa;font-size:12px}
+.form-select{width:100%;padding:8px 10px;background:#0c0c0e;border:1px solid #27272a;border-radius:6px;color:#fafafa;font-size:12px}
+.progress{width:100%;height:6px;background:#27272a;border-radius:3px;overflow:hidden;margin-top:6px}
+.progress-bar{height:100%;background:linear-gradient(90deg,#6366f1,#8b5cf6);border-radius:3px}
+.workflow{position:relative;padding:20px 0}
+.workflow-step{position:relative;padding-left:50px;margin-bottom:20px}
+.workflow-step::before{content:'';position:absolute;left:15px;top:30px;bottom:-20px;width:2px;background:#27272a}
+.workflow-step:last-child::before{display:none}
+.workflow-icon{position:absolute;left:0;top:0;width:32px;height:32px;background:linear-gradient(135deg,#6366f1,#8b5cf6);border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:14px}
+.workflow-title{font-size:12px;font-weight:600;margin-bottom:4px}
+.workflow-desc{font-size:11px;color:#71717a}
+@media (max-width:1200px){.grid2,.grid3{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="sidebar">
+<div class="logo">✨ 数梦Claw</div>
+<div class="logo-sub">AI原生数仓开发平台</div>
+<div class="nav-title">🧠 AI开发</div>
+<div class="nav-item active" data-p="home" onclick="go('home')"><span class="icon">🏠</span> 首页</div>
+<div class="nav-item" data-p="dev" onclick="go('dev')"><span class="icon">💻</span> 需求开发</div>
+<div class="nav-item" data-p="test" onclick="go('test')"><span class="icon">🧪</span> ETL自测</div>
+<div class="nav-item" data-p="ddl" onclick="go('ddl')"><span class="icon">📝</span> 表结构变更</div>
+<div class="nav-item" data-p="metric" onclick="go('metric')"><span class="icon">📊</span> 指标查询</div>
+<div class="nav-title">🔧 任务管理</div>
+<div class="nav-item" data-p="etl" onclick="go('etl')"><span class="icon">🔧</span> ETL编排</div>
+<div class="nav-item" data-p="sync" onclick="go('sync')"><span class="icon">🔄</span> 数据同步</div>
+<div class="nav-item" data-p="schedule" onclick="go('schedule')"><span class="icon">⏰</span> 任务调度</div>
+<div class="nav-title">🛡️ 数据治理</div>
+<div class="nav-item" data-p="quality" onclick="go('quality')"><span class="icon">✅</span> 质量检测</div>
+<div class="nav-item" data-p="lineage" onclick="go('lineage')"><span class="icon">🕸️</span> 血缘分析</div>
+<div class="nav-title">📦 资产中心</div>
+<div class="nav-item" data-p="tables" onclick="go('tables')"><span class="icon">📋</span> 数据表 <span class="badge">164</span></div>
+<div class="nav-item" data-p="metrics" onclick="go('metrics')"><span class="icon">📊</span> 指标资产 <span class="badge">45</span></div>
+</div>
+<div class="main">
+<div class="header">
+<div class="header-title" id="t">首页</div>
+<div class="search-box">🔍<input type="text" placeholder="搜索表、任务、指标..."></div>
+</div>
+<div class="content">
+<div class="page active" id="p-home">
+<div class="hero">
+<div class="hero-title">🚀 告诉AI你要做什么</div>
+<div class="hero-desc">基于本地AI Agent (Codex/Claude Code/Cline) 的智能数仓开发平台。一句话说需求，AI帮你完成全流程开发、自测、发布。</div>
+</div>
+<div class="section-title">💡 典型数仓开发场景</div>
+<div class="grid">
+<div class="item" onclick="go('dev')"><div class="item-name">💻 需求开发 <span class="tag">新需求</span></div><div class="item-desc">读取需求文档，AI自动完成表设计、ETL开发、测试</div><div class="item-meta">Cooper需求文档 → 全流程开发</div></div>
+<div class="item" onclick="go('test')"><div class="item-name">🧪 ETL自测</div><div class="item-desc">修改任务后，AI自动执行自测并生成测试报告</div><div class="item-meta">任务修改 → 自动测试</div></div>
+<div class="item" onclick="go('ddl')"><div class="item-name">📝 表结构变更</div><div class="item-desc">描述字段变更，AI自动生成DDL并执行</div><div class="item-meta">字段增删改 → DDL生成</div></div>
+<div class="item" onclick="go('metric')"><div class="item-name">📊 指标查询</div><div class="item-desc">从报表链接提取SQL，查看指标口径和结果</div><div class="item-meta">报表链接 → SQL提取</div></div>
+</div>
+<div class="grid2" style="margin-top:20px">
+<div class="card">
+<div class="card-header"><span class="card-title">📋 最近开发任务</span></div>
+<div style="padding:8px 0;border-bottom:1px solid #27272a;display:flex;justify-content:space-between;font-size:12px"><span>abc_dw.dwi_zuche_order_di</span><span class="tag">开发中</span></div>
+<div style="padding:8px 0;border-bottom:1px solid #27272a;display:flex;justify-content:space-between;font-size:12px"><span>dwd.fct_user_active</span><span class="tag green">已完成</span></div>
+<div style="padding:8px 0;display:flex;justify-content:space-between;font-size:12px"><span>dws.order_stats_di</span><span class="tag green">已完成</span></div>
+</div>
+<div class="card">
+<div class="card-header"><span class="card-title">⚠️ 待处理事项</span></div>
+<div class="alert warning"><div class="alert-title">🧪 待自测 - abc_dw.dwi_xxx_di</div><div class="alert-desc">2小时前修改，需要自测验证</div></div>
+<div class="alert"><div class="alert-title">📝 待发布 - dwd.fct_user_active</div><div class="alert-desc">开发完成，待审批发布</div></div>
+</div>
+</div>
+</div>
+<div class="page" id="p-dev">
+<div class="section-title">💻 需求全流程开发</div>
+<div class="card">
+<div class="card-title">📄 需求输入</div>
+<div class="form-group"><label class="form-label">需求文档链接 (Cooper/飞书/Confluence)</label><input type="text" class="form-input" placeholder="https://cooper.xx.com/requirement/xxx"></div>
+<div class="form-group"><label class="form-label">或直接描述需求</label><textarea placeholder="例如：开发一个统计用户每日活跃情况的任务，输入源是dwd.fct_user_login，需要产出每个用户的首次登录时间、最后登录时间、登录次数等字段，写入dws层..."></textarea></div>
+<div style="display:flex;gap:10px"><button class="btn btn-ai">🚀 AI开始开发</button><button class="btn btn-outline">📎 附件需求</button></div>
+</div>
+<div class="card">
+<div class="card-title">⚙️ 开发流程</div>
+<div class="workflow">
+<div class="workflow-step">
+<div class="workflow-icon">📖</div>
+<div class="workflow-title">1. 需求理解与分析</div>
+<div class="workflow-desc">AI解析需求文档，提取核心逻辑，确定输入输出表</div>
+</div>
+<div class="workflow-step">
+<div class="workflow-icon">📋</div>
+<div class="workflow-title">2. 表结构设计</div>
+<div class="workflow-desc">根据需求设计目标表结构，生成DDL</div>
+</div>
+<div class="workflow-step">
+<div class="workflow-icon">🔧</div>
+<div class="workflow-title">3. ETL代码开发</div>
+<div class="workflow-desc">生成Spark/Flink代码，包含清洗、转换、聚合逻辑</div>
+</div>
+<div class="workflow-step">
+<div class="workflow-icon">🧪</div>
+<div class="workflow-title">4. 自测验证</div>
+<div class="workflow-desc">执行ETL任务，验证数据准确性和完整性</div>
+</div>
+</div>
+</div>
+</div>
+<div class="page" id="p-test">
+<div class="section-title">🧪 ETL任务自测</div>
+<div class="card">
+<div class="card-title">🎯 待自测任务</div>
+<div class="form-group"><label class="form-label">任务名称</label><input type="text" class="form-input" placeholder="例如：abc_dw.dwi_xxx_di" value="abc_dw.dwi_zuche_order_di"></div>
+<div style="display:flex;gap:10px;margin-bottom:12px"><button class="btn btn-green">▶ 开始自测</button><button class="btn btn-outline">📋 查看历史</button></div>
+</div>
+<div class="card">
+<div class="card-header"><span class="card-title">📊 自测执行中...</span></div>
+<div class="alert info"><div class="alert-title">🔄 正在执行 ETL 任务...</div><div class="alert-desc">abc_dw.dwi_zuche_order_di 正在运行</div></div>
+<div class="progress"><div class="progress-bar" style="width:65%"></div></div>
+<div style="font-size:11px;color:#71717a;margin-top:8px">已运行 3分24秒</div>
+</div>
+<div class="card">
+<div class="card-title">📋 自测结果</div>
+<div class="alert success"><div class="alert-title">✅ 自测通过</div><div class="alert-desc">数据条数: 1,234,567 | 字段完整率: 100% | 波动检测: 正常</div></div>
+<div style="overflow-x:auto">
+<table>
+<thead><tr><th>校验项</th><th>预期值</th><th>实际值</th><th>结果</th></tr></thead>
+<tbody>
+<tr><td>记录数</td><td>>100万</td><td>1,234,567</td><td><span class="tag green">通过</span></td></tr>
+<tr><td>null校验</td><td>0</td><td>0</td><td><span class="tag green">通过</span></td></tr>
+<tr><td>日期分区</td><td>2026-03-21</td><td>2026-03-21</td><td><span class="tag green">通过</span></td></tr>
+<tr><td>金额波动</td><td>±30%</td><td>+5.2%</td><td><span class="tag green">通过</span></td></tr>
+</tbody>
+</table>
+</div>
+</div>
+</div>
+<div class="page" id="p-ddl">
+<div class="section-title">📝 表结构变更</div>
+<div class="card">
+<div class="card-title">✏️ 变更输入</div>
+<div class="form-group"><label class="form-label">目标表</label><input type="text" class="form-input" placeholder="例如：abc_dw.dwi_zuche_order_di" value="abc_dw.dwi_zuche_order_di"></div>
+<div class="form-group"><label class="form-label">变更描述</label><textarea placeholder="例如：给订单表加两个字段
+1. pay_amount DECIMAL(10,2) - 支付金额
+2. pay_channel STRING - 支付渠道"></textarea></div>
+<button class="btn btn-ai">🚀 AI生成DDL</button>
+</div>
+<div class="card">
+<div class="card-title">📋 生成的DDL</div>
+<div class="code-block"><span class="cm">-- 表结构变更 DDL</span>
+<span class="cm">-- 表: abc_dw.dwi_zuche_order_di</span>
+<span class="cm">-- 变更类型: ADD COLUMNS</span>
+
+<span class="kw">ALTER</span> TABLE <span class="fn">abc_dw.dwi_zuche_order_di</span> 
+<span class="kw">ADD COLUMNS</span> (
+    <span class="fn">pay_amount</span> <span class="kw">DECIMAL</span>(10,2) <span class="cm">COMMENT '支付金额'</span>,
+    <span class="fn">pay_channel</span> <span class="kw">STRING</span> <span class="cm">COMMENT '支付渠道'</span>
+);</div>
+<div style="display:flex;gap:10px"><button class="btn btn-green">▶ 执行DDL</button><button class="btn btn-outline">📋 仅预览</button></div>
+</div>
+</div>
+<div class="page" id="p-metric">
+<div class="section-title">📊 指标查询</div>
+<div class="card">
+<div class="card-title">🔗 从报表链接提取SQL</div>
+<div class="form-group"><label class="form-label">报表/需求链接</label><input type="text" class="form-input" placeholder="例如：https://tableau.xx.com/views/xxx 或 飞书文档链接"></div>
+<button class="btn btn-ai">🔍 提取SQL</button>
+</div>
+<div class="card">
+<div class="card-title">📋 提取的指标口径</div>
+<div class="alert success"><div class="alert-title">✅ GMV (商品交易总额)</div><div class="alert-desc">SUM(order_amount) WHERE order_status = 'PAID' AND pay_time >='{dt} 00:00:00'</div></div>
+<div class="code-block"><span class="kw">SELECT</span> 
+    dt,
+    <span class="fn">SUM</span>(order_amount) <span class="kw">AS</span> gmv
+<span class="kw">FROM</span> dwd.fct_order
+<span class="kw">WHERE</span> dt = <span class="str">'${bizdate}'</span>
+    <span class="kw">AND</span> order_status = <span class="str">'PAID'</span>
+    <span class="kw">AND</span> pay_time >= <span class="str">'${bizdate} 00:00:00'</span>
+<span class="kw">GROUP BY</span> dt;</div>
+</div>
+<div class="card">
+<div class="card-title">📈 GMV 指标结果</div>
+<div class="stats" style="grid-template-columns:repeat(3,1fr)">
+<div class="stat"><div class="stat-value">¥1,234万</div><div class="stat-label">今日GMV</div></div>
+<div class="stat"><div class="stat-value">¥8,567万</div><div class="stat-label">本周GMV</div></div>
+<div class="stat"><div class="stat-value">¥36,789万</div><div class="stat-label">本月GMV</div></div>
+</div>
+</div>
+</div>
+<div class="page" id="p-etl">
+<div class="section-title">🔧 ETL编排 <span class="count">8个管道</span></div>
+<div class="card">
+<div class="card-header"><span class="card-title">📋 管道列表</span><button class="btn btn-sm">+ 新建</button></div>
+<div style="overflow-x:auto">
+<table>
+<thead><tr><th>管道名</th><th>类型</th><th>调度</th><th>状态</th><th>操作</th></tr></thead>
+<tbody>
+<tr><td>abc_dw.dwi_zuche_order_di</td><td>Spark</td><td>每天02:00</td><td><span class="badge-dot green"></span>运行中</td><td><button class="btn btn-sm btn-outline">编辑</button></td></tr>
+<tr><td>dwd.fct_user_active</td><td>Spark</td><td>每天03:00</td><td><span class="badge-dot green"></span>运行中</td><td><button class="btn btn-sm btn-outline">编辑</button></td></tr>
+<tr><td>dws.order_stats_di</td><td>Spark</td><td>每天04:00</td><td><span class="badge-dot green"></span>已完成</td><td><button class="btn btn-sm btn-outline">日志</button></td></tr>
+</tbody>
+</table>
+</div>
+</div>
+</div>
+<div class="page" id="p-sync">
+<div class="section-title">🔄 数据同步 <span class="count">12个任务</span></div>
+<div class="stats">
+<div class="stat"><div class="stat-value">12</div><div class="stat-label">同步任务</div></div>
+<div class="stat"><div class="stat-value" style="color:#22c55e">10</div><div class="stat-label">运行中</div></div>
+<div class="stat"><div class="stat-value">2</div><div class="stat-label">已完成</div></div>
+</div>
+<div class="card">
+<div class="card-header"><span class="card-title">📋 同步任务</span></div>
+<div style="overflow-x:auto">
+<table>
+<thead><tr><th>任务名</th><th>源→目标</th><th>类型</th><th>状态</th></tr></thead>
+<tbody>
+<tr><td>sync_user</td><td>MySQL→Hive</td><td>增量</td><td><span class="badge-dot green"></span>运行中</td></tr>
+<tr><td>sync_order</td><td>MySQL→Hive</td><td>增量</td><td><span class="badge-dot green"></span>运行中</td></tr>
+</tbody>
+</table>
+</div>
+</div>
+</div>
+<div class="page" id="p-schedule">
+<div class="section-title">⏰ 任务调度</div>
+<div class="stats">
+<div class="stat"><div class="stat-value">1,247</div><div class="stat-label">今日任务</div></div>
+<div class="stat"><div class="stat-value" style="color:#22c55e">1,234</div><div class="stat-label">成功</div></div>
+<div class="stat"><div class="stat-value" style="color:#ef4444">3</div><div class="stat-label">失败</div></div>
+</div>
+</div>
+<div class="page" id="p-quality">
+<div class="section-title">✅ 质量检测</div>
+<div class="stats">
+<div class="stat"><div class="stat-value" style="color:#22c55e">98.5%</div><div class="stat-label">质量得分</div></div>
+<div class="stat"><div class="stat-value">12</div><div class="stat-label">规则</div></div>
+<div class="stat"><div class="stat-value" style="color:#facc15">5</div><div class="stat-label">告警</div></div>
+</div>
+<div class="alert warning"><div class="alert-title">🟡 空值率异常 - dwd.dim_user.phone</div><div class="alert-desc">空值率 15% > 阈值 10%</div></div>
+</div>
+<div class="page" id="p-lineage">
+<style>
+.lineage-wrap{position:absolute;inset:0;background:#030712;overflow:hidden}
+.lineage-bg{position:absolute;inset:0;background:radial-gradient(ellipse 80% 50% at 50% 50%,rgba(99,102,241,0.06) 0%,transparent 60%);pointer-events:none}
+.lineage-grid{position:absolute;inset:0;background-image:linear-gradient(rgba(255,255,255,0.02) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,0.02) 1px,transparent 1px);background-size:50px 50px;pointer-events:none}
+#lineage-graph{width:100%;height:100%}
+.lg-node{cursor:pointer}
+.lg-node rect{transition:all .3s}
+.lg-node:hover rect{filter:brightness(1.3);transform:scale(1.05)}
+.lg-link{fill:none;stroke-opacity:.4;transition:stroke-opacity .3s}
+.lg-link:hover{stroke-opacity:1}
+@keyframes lgFlow{0%{stroke-dashoffset:0}100%{stroke-dashoffset:-20}}
+.lg-flow{stroke-dasharray:8 12;animation:lgFlow 2s linear infinite}
+.lineage-panel{position:absolute;top:0;right:0;bottom:0;width:360px;background:rgba(3,7,18,.95);backdrop-filter:blur(20px);border-left:1px solid rgba(255,255,255,.06);transform:translateX(100%);transition:transform .4s;z-index:10;overflow-y:auto}
+.lineage-panel.open{transform:translateX(0)}
+.lineage-panel-hd{padding:20px;border-bottom:1px solid rgba(255,255,255,.06);display:flex;justify-content:space-between;align-items:center;position:sticky;top:0;background:rgba(3,7,18,.98);z-index:1}
+.lineage-panel-title{font-size:13px;color:#9ca3af}
+.lineage-panel-close{width:30px;height:30px;border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.03);color:#9ca3af;border-radius:6px;cursor:pointer}
+.lineage-panel-close:hover{background:rgba(255,255,255,.1);color:#fff}
+.lineage-panel-body{padding:20px}
+.lg-badge{display:inline-flex;align-items:center;gap:6px;padding:5px 12px;border-radius:16px;font-size:11px;font-weight:500;margin-bottom:12px}
+.lg-badge.source{background:rgba(59,130,246,.15);color:#60a5fa;border:1px solid rgba(59,130,246,.3)}
+.lg-badge.table{background:rgba(16,185,129,.15);color:#34d399;border:1px solid rgba(16,185,129,.3)}
+.lg-badge.field{background:rgba(139,92,246,.15);color:#a78bfa;border:1px solid rgba(139,92,246,.3)}
+.lg-badge.metric{background:rgba(247,129,102,.15);color:#fb923c;border:1px solid rgba(247,129,102,.3)}
+.lg-badge.report{background:rgba(255,166,87,.15);color:#fcd34d;border:1px solid rgba(255,166,87,.3)}
+.lg-badge.event{background:rgba(121,192,255,.15);color:#79c0ff;border:1px solid rgba(121,192,255,.3)}
+.lg-badge.tag{background:rgba(210,168,255,.15);color:#d2a8ff;border:1px solid rgba(210,168,255,.3)}
+.lg-badge.task{background:rgba(210,153,34,.15);color:#facc15;border:1px solid rgba(210,153,34,.3)}
+.lg-badge.app{background:rgba(236,72,153,.15);color:#f472b6;border:1px solid rgba(236,72,153,.3)}
+.lg-node-name{font-size:20px;font-weight:700;margin-bottom:6px;font-family:monospace;background:linear-gradient(135deg,#f9fafb,#d1d5db);-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+.lg-node-desc{font-size:13px;color:#9ca3af;line-height:1.5;margin-bottom:16px}
+.lg-section{margin-bottom:20px}
+.lg-section-title{font-size:10px;font-weight:600;color:#6b7280;text-transform:uppercase;letter-spacing:.5px;margin-bottom:12px}
+.lg-meta{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.lg-meta-item{background:rgba(255,255,255,.02);border:1px solid rgba(255,255,255,.06);border-radius:10px;padding:12px}
+.lg-meta-label{font-size:9px;color:#6b7280;margin-bottom:4px;text-transform:uppercase}
+.lg-meta-value{font-size:13px;font-weight:600}
+.lg-lineage{display:flex;flex-direction:column;gap:6px}
+.lg-lineage-item{display:flex;align-items:center;gap:10px;padding:10px 12px;background:rgba(255,255,255,.02);border:1px solid transparent;border-radius:8px;margin-bottom:6px;cursor:pointer;transition:all .2s}
+.lg-lineage-item:hover{background:rgba(99,102,241,.1);border-color:rgba(99,102,241,.3)}
+.lg-lineage-icon{width:36px;height:36px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:15px}
+.lg-lineage-info{flex:1}
+.lg-lineage-name{font-size:12px;font-weight:500}
+.lg-lineage-type{font-size:10px;color:#6b7280}
+.lg-lineage-arrow{color:#4b5563;font-size:16px}
+.lineage-toolbar{position:absolute;bottom:16px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:6px;padding:10px 14px;background:rgba(3,7,18,.9);backdrop-filter:blur(20px);border:1px solid rgba(255,255,255,.08);border-radius:14px;z-index:10}
+.lineage-tool-btn{width:36px;height:36px;border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.03);color:#9ca3af;border-radius:8px;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:all .2s}
+.lineage-tool-btn:hover{background:rgba(255,255,255,.1);color:#fff}
+.lineage-tool-btn.active{background:#6366f1;color:#fff;border-color:#6366f1}
+.lineage-tool-div{width:1px;height:20px;background:rgba(255,255,255,.1);margin:0 6px}
+.lineage-zoom{font-size:12px;color:#9ca3af;min-width:45px;text-align:center}
+.lineage-legend{position:absolute;bottom:80px;left:16px;display:flex;flex-wrap:wrap;gap:14px;padding:12px 16px;background:rgba(3,7,18,.9);backdrop-filter:blur(20px);border:1px solid rgba(255,255,255,.06);border-radius:12px;z-index:10}
+.lineage-legend-item{display:flex;align-items:center;gap:6px;font-size:11px;color:#9ca3af}
+.lineage-legend-icon{width:24px;height:24px;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:12px}
+.lg-tooltip{position:absolute;padding:10px 14px;background:rgba(17,24,39,.95);border:1px solid rgba(255,255,255,.1);border-radius:10px;pointer-events:none;opacity:0;transition:opacity .2s;z-index:1000;backdrop-filter:blur(10px);max-width:260px}
+.lg-tooltip.visible{opacity:1}
+.lg-tooltip-name{font-weight:600;font-size:13px;margin-bottom:3px}
+.lg-tooltip-type{font-size:11px;color:#9ca3af}
+</style>
+<div class="lineage-wrap">
+<div class="lineage-bg"></div>
+<div class="lineage-grid"></div>
+<svg id="lineage-graph"></svg>
+<div class="lineage-panel" id="lineage-panel">
+<div class="lineage-panel-hd">
+<span class="lineage-panel-title">节点详情</span>
+<button class="lineage-panel-close" onclick="closeLGPanel()">✕</button>
+</div>
+<div class="lineage-panel-body" id="lineage-panel-body"></div>
+</div>
+<div class="lineage-toolbar">
+<button class="lineage-tool-btn" onclick="lgZoomIn()">+</button>
+<span class="lineage-zoom" id="lg-zoom">100%</span>
+<button class="lineage-tool-btn" onclick="lgZoomOut()">−</button>
+<div class="lineage-tool-div"></div>
+<button class="lineage-tool-btn" onclick="lgFit()">⊡</button>
+<div class="lineage-tool-div"></div>
+<button class="lineage-tool-btn active" onclick="lgSetLayout('tree')" id="lg-btn-tree">☰</button>
+<button class="lineage-tool-btn" onclick="lgSetLayout('force')" id="lg-btn-force">◎</button>
+</div>
+<div class="lineage-legend">
+<div class="lineage-legend-item"><div class="lineage-legend-icon" style="background:rgba(59,130,246,.2)">🗄️</div>数据源</div>
+<div class="lineage-legend-item"><div class="lineage-legend-icon" style="background:rgba(16,185,129,.2)">📊</div>数据表</div>
+<div class="lineage-legend-item"><div class="lineage-legend-icon" style="background:rgba(139,92,246,.2)">📋</div>字段</div>
+<div class="lineage-legend-item"><div class="lineage-legend-icon" style="background:rgba(247,129,102,.2)">📈</div>指标</div>
+<div class="lineage-legend-item"><div class="lineage-legend-icon" style="background:rgba(255,166,87,.2)">📑</div>报表</div>
+<div class="lineage-legend-item"><div class="lineage-legend-icon" style="background:rgba(121,192,255,.2)">📨</div>埋点</div>
+<div class="lineage-legend-item"><div class="lineage-legend-icon" style="background:rgba(210,168,255,.2)">🏷️</div>标签</div>
+<div class="lineage-legend-item"><div class="lineage-legend-icon" style="background:rgba(210,153,34,.2)">⚡</div>任务</div>
+</div>
+<div class="lg-tooltip" id="lg-tooltip"><div class="lg-tooltip-name"></div><div class="lg-tooltip-type"></div></div>
+</div>
+<script>
+(function(){
+const tc={source:{c:'#3b82f6',i:'🗄️',l:'数据源'},table:{c:'#10b981',i:'📊',l:'数据表'},field:{c:'#8b5cf6',i:'📋',l:'字段'},metric:{c:'#f78166',i:'📈',l:'指标'},report:{c:'#ffa657',i:'📑',l:'报表'},event:{c:'#79c0ff',i:'📨',l:'埋点'},tag:{c:'#d2a8ff',i:'🏷️',l:'标签'},task:{c:'#d29922',i:'⚡',l:'任务'},app:{c:'#ec4899',i:'🚀',l:'应用'}};
+const lc={derives:'#8b5cf6',aggregates:'#d29922',joins:'#8b5cf6',queries:'#3b82f6',generates:'#10b981',triggers:'#f78166',powers:'#ffa657',feeds:'#79c0ff',contains:'#d2a8ff',transforms:'#10b981',extract:'#3b82f6',stream:'#06b6d4',join:'#8b5cf6',aggregate:'#f59e0b',query:'#6366f1',uses:'#64748b',writes:'#10b981'};
+const gd={nodes:[
+{id:'mysql',n:'MySQL用户库',t:'source',d:'业务系统MySQL数据库',m:{db:'user_center',host:'10.0.1.10',size:'128GB'}},
+{id:'kafka',n:'Kafka事件流',t:'source',d:'用户行为事件流',m:{cluster:'kafka-prod',topic:'events',rate:'50K/s'}},
+{id:'hdfs',n:'HDFS原始库',t:'source',d:'历史数据存储',m:{path:'/data/raw',format:'Parquet',size:'2.5TB'}},
+{id:'evt_click',n:'页面点击',t:'event',d:'页面点击事件',m:{platform:'APP/Web',event:'click'}},
+{id:'evt_pv',n:'页面浏览',t:'event',d:'页面浏览PV',m:{platform:'APP/Web/H5',event:'pageview'}},
+{id:'tag_vip',n:'VIP标签',t:'tag',d:'用户VIP等级',m:{levels:'1-5级',update:'每日'}},
+{id:'tag_active',n:'活跃度标签',t:'tag',d:'用户活跃度',m:{levels:'高/中/低',update:'实时'}},
+{id:'ods_user',n:'ods_user_info',t:'table',ly:'ODS',d:'用户信息原始表',m:{size:'48GB',rows:'850万'}},
+{id:'ods_order',n:'ods_orders',t:'table',ly:'ODS',d:'订单原始数据表',m:{size:'256GB',rows:'2.1亿'}},
+{id:'ods_event',n:'ods_events',t:'table',ly:'ODS',d:'用户行为事件表',m:{size:'180GB',rows:'8.5亿'}},
+{id:'dwd_user',n:'dwd_user_base',t:'table',ly:'DWD',d:'用户基础信息表',m:{size:'32GB',rows:'820万'}},
+{id:'dwd_order',n:'dwd_orders',t:'table',ly:'DWD',d:'订单明细事实表',m:{size:'128GB',rows:'1.8亿'}},
+{id:'dwd_product',n:'dwd_products',t:'table',ly:'DWD',d:'商品基础信息表',m:{size:'12GB',rows:'120万'}},
+{id:'dws_profile',n:'dws_user_profile',t:'table',ly:'DWS',d:'用户画像宽表',m:{size:'48GB',rows:'800万'}},
+{id:'dws_order',n:'dws_order_stats',t:'table',ly:'DWS',d:'订单统计聚合表',m:{size:'8GB',rows:'365万'}},
+{id:'ads_gmv',n:'ads_gmv_daily',t:'table',ly:'ADS',d:'GMV汇总报表',m:{size:'2GB',rows:'365'}},
+{id:'fld_uid',n:'user_id',t:'field',d:'用户唯一标识',m:{type:'STRING',nullable:'false'}},
+{id:'fld_amt',n:'order_amount',t:'field',d:'订单金额',m:{type:'DECIMAL(12,2)',nullable:'false'}},
+{id:'metric_gmv',n:'GMV',t:'metric',d:'商品交易总额',m:{formula:'SUM(amount)',agg:'SUM'}},
+{id:'metric_orders',n:'订单数',t:'metric',d:'有效订单数量',m:{formula:'COUNT(order_id)',agg:'COUNT'}},
+{id:'metric_dau',n:'DAU',t:'metric',d:'日活跃用户数',m:{formula:'COUNT(DISTINCT user_id)',agg:'COUNT DISTINCT'}},
+{id:'rpt_growth',n:'业务增长日报',t:'report',d:'核心业务指标日报',m:{dashboard:'管理层',refresh:'每日9点'}},
+{id:'rpt_user',n:'用户分析看板',t:'report',d:'用户画像分析报表',m:{dashboard:'运营部',refresh:'实时'}},
+{id:'task_sync',n:'用户数据同步',t:'task',d:'MySQL用户数据同步',m:{schedule:'00:30',duration:'25min'}},
+{id:'task_etl',n:'订单ETL',t:'task',d:'订单数据清洗转换',m:{schedule:'02:00',duration:'38min'}},
+{id:'task_profile',n:'画像构建',t:'task',d:'用户画像构建任务',m:{schedule:'06:00',duration:'42min'}},
+{id:'task_report',n:'日报生成',t:'task',d:'业务日报生成',m:{schedule:'09:00',duration:'8min'}},
+{id:'app_board',n:'业务增长看板',t:'app',d:'管理层业务看板',m:{url:'board.example.com',visits:'12K/日'}},
+{id:'app_export',n:'数据导出服务',t:'app',d:'数据导出API服务',m:{endpoint:'/api/export',calls:'3K/日'}},
+],links:[
+{s:'mysql',t:'ods_user',y:'feeds'},{s:'mysql',t:'ods_order',y:'feeds'},{s:'kafka',t:'ods_event',y:'feeds'},{s:'hdfs',t:'ods_order',y:'feeds'},
+{s:'evt_click',t:'ods_event',y:'feeds'},{s:'evt_pv',t:'ods_event',y:'feeds'},
+{s:'tag_vip',t:'dws_profile',y:'contains'},{s:'tag_active',t:'dws_profile',y:'contains'},
+{s:'ods_user',t:'dwd_user',y:'transforms'},{s:'ods_order',t:'dwd_order',y:'transforms'},{s:'ods_event',t:'dwd_order',y:'transforms'},{s:'ods_user',t:'dwd_product',y:'transforms'},
+{s:'dwd_user',t:'dws_profile',y:'joins'},{s:'dwd_order',t:'dws_profile',y:'joins'},{s:'dwd_order',t:'dws_order',y:'aggregates'},{s:'dwd_product',t:'dws_order',y:'joins'},
+{s:'dws_order',t:'ads_gmv',y:'aggregates'},
+{s:'ods_user',t:'fld_uid',y:'derives'},{s:'ods_order',t:'fld_amt',y:'derives'},
+{s:'fld_amt',t:'metric_gmv',y:'aggregates'},{s:'dwd_order',t:'metric_orders',y:'aggregates'},{s:'dwd_user',t:'metric_dau',y:'aggregates'},
+{s:'mysql',t:'task_sync',y:'feeds'},{s:'task_sync',t:'ods_user',y:'generates'},
+{s:'ods_order',t:'task_etl',y:'feeds'},{s:'task_etl',t:'dwd_order',y:'generates'},
+{s:'dwd_user',t:'task_profile',y:'feeds'},{s:'dwd_order',t:'task_profile',y:'feeds'},{s:'task_profile',t:'dws_profile',y:'generates'},
+{s:'dws_order',t:'task_report',y:'feeds'},{s:'task_report',t:'ads_gmv',y:'generates'},
+{s:'ads_gmv',t:'rpt_growth',y:'powers'},{s:'metric_gmv',t:'rpt_growth',y:'powers'},{s:'dws_profile',t:'rpt_user',y:'powers'},{s:'metric_dau',t:'rpt_user',y:'powers'},
+{s:'ads_gmv',t:'app_board',y:'powers'},{s:'rpt_user',t:'app_board',y:'powers'},{s:'ads_gmv',t:'app_export',y:'powers'},
+]};
+let lgSvg,lgG,lgZoom,lgTf,lgSim,lgSz=60,lgSp=55,lgLayout='tree';
+function lgInit(){lgSvg=d3.select('#lineage-graph');const W=window.innerWidth,H=window.innerHeight-100;lgSvg.attr('viewBox',[0,0,W,H]);lgZoom=d3.zoom().scaleExtent([.1,4]).on('zoom',e=>{lgG.attr('transform',e.transform);lgTf=e.transform;document.getElementById('lg-zoom').textContent=Math.round(e.transform.k*100)+'%'});lgSvg.call(lgZoom);lgSvg.call(lgZoom.translateTo,.4,W/2,H/2);const defs=lgSvg.append('defs');Object.entries(lc).forEach(([t,c])=>{defs.append('marker').attr('id','lg-ar'+t).attr('viewBox','0 -4 8 8').attr('refX',30).attr('refY',0).attr('markerWidth',5).attr('markerHeight',5).attr('orient','auto').append('path').attr('d','M0,-4L8,0L0,4').attr('fill',c)});lgG=lgSvg.append('g');lgRender()}
+function lgLay(W,H){const lv={source:[],event:[],tag:[],ods:[],dwd:[],dws:[],ads:[],field:[],metric:[],report:[],task:[],app:[]};gd.nodes.forEach(n=>{if(n.t==='source')lv.source.push(n);else if(n.t==='event')lv.event.push(n);else if(n.t==='tag')lv.tag.push(n);else if(n.ly==='ODS')lv.ods.push(n);else if(n.ly==='DWD')lv.dwd.push(n);else if(n.ly==='DWS')lv.dws.push(n);else if(n.ly==='ADS')lv.ads.push(n);else if(n.t==='field')lv.field.push(n);else if(n.t==='metric')lv.metric.push(n);else if(n.t==='report')lv.report.push(n);else if(n.t==='task')lv.task.push(n);else if(n.t==='app')lv.app.push(n)});let y=40;const ll=(ns,ny)=>{const tw=ns.length*(lgSz+lgSp);const sx=Math.max(60,(W-tw)/2);ns.forEach((n,i)=>{n.x=sx+i*(lgSz+lgSp)+lgSz/2+lgSp/2;n.y=ny})};ll(lv.source,y);y+=lgSz+lgSp+15;ll(lv.event,y);y+=lgSz+lgSp+10;ll(lv.tag,y);y+=lgSz+lgSp+20;ll(lv.ods,y);y+=lgSz+lgSp+10;ll(lv.dwd,y);y+=lgSz+lgSp+10;ll(lv.field,y);y+=lgSz+lgSp+10;ll(lv.dws,y);y+=lgSz+lgSp+10;ll(lv.ads,y);y+=lgSz+lgSp+15;ll(lv.metric,y);y+=lgSz+lgSp+10;ll(lv.task,y);y+=lgSz+lgSp+10;ll(lv.report,y);y+=lgSz+lgSp+10;ll(lv.app,y)}
+function lgLayForce(){lgSim=d3.forceSimulation(gd.nodes).force('link',d3.forceLink(gd.links).id(n=>n.id).distance(150)).force('charge',d3.forceManyBody().strength(-500)).force('center',d3.forceCenter(window.innerWidth/2,(window.innerHeight-100)/2)).force('collision',d3.forceCollide().radius(45)).stop();for(let i=0;i<200;i++)lgSim.tick()}
+function lgRender(){const W=window.innerWidth,H=window.innerHeight-100;if(lgLayout==='tree')lgLay(W,H);else lgLayForce();lgG.selectAll('*').remove();const lnks=gd.links.map(l=>({s:gd.nodes.find(n=>n.id===l.s),t:gd.nodes.find(n=>n.id===l.t),y:l.y||'transforms'})).filter(l=>l.s&&l.t);lgG.append('g').selectAll('path').data(lnks).enter().append('path').attr('class',l=>'lg-link'+(l.y==='derives'||l.y==='aggregates'||l.y==='transforms'?' lg-flow':'')).attr('stroke',l=>lc[l.y]||'#64748b').attr('stroke-width',2).attr('marker-end',l=>'url(#lg-ar'+(l.y||'transforms')+')').attr('d',l=>`M${l.s.x},${l.s.y} Q${(l.s.x+l.t.x)/2},${l.s.y} ${l.t.x},${l.t.y}`);const ng=lgG.append('g').selectAll('g').data(gd.nodes).enter().append('g').attr('class','lg-node').attr('transform',n=>`translate(${n.x},${n.y})`).call(d3.drag().on('drag',(e,n)=>{n.x=e.x;n.y=e.y;lgRender()})).on('click',(e,n)=>{e.stopPropagation();lgShow(n)}).on('mouseenter',lgTipS).on('mouseleave',lgTipH);ng.append('rect').attr('x',-lgSz/2).attr('y',-lgSz/2).attr('width',lgSz).attr('height',lgSz).attr('rx',12).attr('fill',n=>tc[n.t].c).attr('opacity',.9).attr('stroke',n=>tc[n.t].c).attr('stroke-width',1.5);ng.append('text').attr('y',4).attr('text-anchor','middle').attr('font-size','20px').text(n=>tc[n.t].i);ng.append('text').attr('y',lgSz/2+16).attr('text-anchor','middle').attr('font-size','10px').attr('font-weight','500').attr('fill','#f9fafb').text(n=>n.n.length>10?n.n.slice(0,8)+'..':n.n);if(lgLayout==='force'){lgSim.on('tick',()=>{ng.attr('transform',n=>`translate(${n.x},${n.y})`)});lgSim.alpha(.3).restart()}}
+function lgShow(n){const c=tc[n.t];let m='<div class="lg-meta">';if(n.m)Object.entries(n.m).forEach(([k,v])=>{m+=`<div class="lg-meta-item"><div class="lg-meta-label">${k}</div><div class="lg-meta-value">${v}</div></div>`});m+='</div>';const up=gd.links.filter(l=>l.t===n.id).map(l=>({n:gd.nodes.find(m=>m.id===l.s),y:l.y})).filter(l=>l.n);const dn=gd.links.filter(l=>l.s===n.id).map(l=>({n:gd.nodes.find(m=>m.id===l.t),y:l.y})).filter(l=>l.n);document.getElementById('lineage-panel-body').innerHTML=`<div class="lg-badge ${n.t}">${c.i} ${c.l}</div><div class="lg-node-name">${n.n}</div><div class="lg-node-desc">${n.d}</div>${n.ly?`<div style="margin-bottom:16px;"><span style="padding:4px 10px;background:rgba(99,102,241,.15);border-radius:4px;font-size:11px;color:#a5b4fc;">${n.ly}层</span></div>`:''}<div class="lg-section"><div class="lg-section-title">节点信息</div>${m}</div>${up.length?`<div class="lg-section"><div class="lg-section-title">上游依赖 (${up.length})</div><div class="lg-lineage">${up.map(u=>`<div class="lg-lineage-item" onclick="lgFocus('${u.n.id}')"><div class="lg-lineage-icon" style="background:${tc[u.n.t].c}22">${tc[u.n.t].i}</div><div class="lg-lineage-info"><div class="lg-lineage-name">${u.n.n}</div><div class="lg-lineage-type">${u.y||'transforms'}</div></div><div class="lg-lineage-arrow">←</div></div>`).join('')}</div></div>`:''}${dn.length?`<div class="lg-section"><div class="lg-section-title">下游影响 (${dn.length})</div><div class="lg-lineage">${dn.map(d=>`<div class="lg-lineage-item" onclick="lgFocus('${d.n.id}')"><div class="lg-lineage-icon" style="background:${tc[d.n.t].c}22">${tc[d.n.t].i}</div><div class="lg-lineage-info"><div class="lg-lineage-name">${d.n.n}</div><div class="lg-lineage-type">${d.y||'transforms'}</div></div><div class="lg-lineage-arrow">→</div></div>`).join('')}</div></div>`:''}`;document.getElementById('lineage-panel').classList.add('open')}
+function closeLGPanel(){document.getElementById('lineage-panel').classList.remove('open')}
+function lgTipS(e,n){const t=document.getElementById('lg-tooltip');t.querySelector('.lg-tooltip-name').textContent=n.n;t.querySelector('.lg-tooltip-type').textContent=tc[n.t].l+' · '+n.d;t.style.left=e.pageX+12+'px';t.style.top=e.pageY-8+'px';t.classList.add('visible')}
+function lgTipH(){document.getElementById('lg-tooltip').classList.remove('visible')}
+function lgFocus(id){const n=gd.nodes.find(m=>m.id===id);if(!n)return;const W=window.innerWidth,H=window.innerHeight-100;lgSvg.transition().duration(600).call(lgZoom.transform,d3.zoomIdentity.translate(W/2,H/2).scale(1.5).translate(-n.x,-n.y));lgShow(n)}
+function lgSetLayout(l){lgLayout=l;document.getElementById('lg-btn-tree').classList.toggle('active',l==='tree');document.getElementById('lg-btn-force').classList.toggle('active',l==='force');lgRender()}
+function lgZoomIn(){lgSvg.transition().duration(300).call(lgZoom.scaleBy,1.4)}
+function lgZoomOut(){lgSvg.transition().duration(300).call(lgZoom.scaleBy,0.7)}
+function lgFit(){lgSvg.transition().duration(500).call(lgZoom.transform,d3.zoomIdentity.translate(20,20).scale(0.5))}
+document.querySelectorAll('.nav-item').forEach(i=>{if(i.dataset.p==='lineage')i.addEventListener('click',()=>setTimeout(lgInit,50))});
+if(typeof d3!=='undefined')lgInit();
+})();
+</script>
+</div>
+<div class="page" id="p-tables">
+<div class="section-title">📋 数据表 <span class="count">共164张</span></div>
+<div class="card">
+<div style="overflow-x:auto">
+<table>
+<thead><tr><th>表名</th><th>描述</th><th>分层</th><th>负责人</th></tr></thead>
+<tbody>
+<tr><td>abc_dw.dwi_zuche_order_di</td><td>租车订单明细</td><td>DWI</td><td>zhangsan</td></tr>
+<tr><td>dwd.fct_user_active</td><td>用户活跃事实表</td><td>DWD</td><td>lisi</td></tr>
+<tr><td>dws.order_stats_di</td><td>订单统计宽表</td><td>DWS</td><td>wangwu</td></tr>
+</tbody>
+</table>
+</div>
+</div>
+</div>
+<div class="page" id="p-metrics">
+<div class="section-title">📊 指标资产 <span class="count">共45个</span></div>
+<div class="card">
+<div style="overflow-x:auto">
+<table>
+<thead><tr><th>指标名称</th><th>指标口径</th><th>负责人</th></tr></thead>
+<tbody>
+<tr><td>GMV</td><td>SUM(order_amount) WHERE status='PAID'</td><td>wangwu</td></tr>
+<tr><td>DAU</td><td>COUNT(DISTINCT user_id) WHERE login_time...</td><td>zhangsan</td></tr>
+<tr><td>订单数</td><td>COUNT(*) WHERE order_status='PAID'</td><td>wangwu</td></tr>
+</tbody>
+</table>
+</div>
+</div>
+</div>
+</div>
+<script>
+var pageNames={home:'首页',dev:'需求开发',test:'ETL自测',ddl:'表结构变更',metric:'指标查询',etl:'ETL编排',sync:'数据同步',schedule:'任务调度',quality:'质量检测',lineage:'血缘分析',tables:'数据表',metrics:'指标资产'};
+function go(p){
+  document.querySelectorAll('.nav-item').forEach(function(n){n.classList.remove('active')});
+  var nav=document.querySelector('.nav-item[data-p="'+p+'"]');
+  if(nav)nav.classList.add('active');
+  document.querySelectorAll('.page').forEach(function(pg){pg.classList.remove('active')});
+  var page=document.getElementById('p-'+p);
+  if(page)page.classList.add('active');
+  document.getElementById('t').textContent=pageNames[p]||p;
+}
+</script>
+</body>
+</html>

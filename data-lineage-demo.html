@@ -1,0 +1,1148 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>数据血缘图谱</title>
+    <script src="https://d3js.org/d3.v7.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        
+        :root {
+            --bg: #0d1117;
+            --bg-secondary: #161b22;
+            --bg-card: #21262d;
+            --border: #30363d;
+            --text: #f0f6fc;
+            --text-secondary: #8b949e;
+            --text-muted: #6e7681;
+            
+            --color-source: #58a6ff;
+            --color-table: #3fb950;
+            --color-field: #a371f7;
+            --color-metric: #f78166;
+            --color-report: #ffa657;
+            --color-event: #79c0ff;
+            --color-tag: #d2a8ff;
+            --color-task: #d29922;
+        }
+
+        body {
+            font-family: 'Inter', -apple-system, sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            overflow: hidden;
+            height: 100vh;
+        }
+
+        /* 顶部工具栏 */
+        .toolbar {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 60px;
+            background: var(--bg-secondary);
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            align-items: center;
+            padding: 0 20px;
+            gap: 20px;
+            z-index: 100;
+        }
+
+        .toolbar-title {
+            font-size: 16px;
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding-right: 20px;
+            border-right: 1px solid var(--border);
+        }
+
+        .toolbar-title .icon {
+            font-size: 20px;
+        }
+
+        .search-box {
+            flex: 1;
+            max-width: 320px;
+            position: relative;
+        }
+
+        .search-box input {
+            width: 100%;
+            padding: 10px 12px 10px 36px;
+            background: var(--bg);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            color: var(--text);
+            font-size: 13px;
+            outline: none;
+            transition: all 0.2s;
+        }
+
+        .search-box input:focus {
+            border-color: var(--color-source);
+            box-shadow: 0 0 0 3px rgba(88, 166, 255, 0.15);
+        }
+
+        .search-box .search-icon {
+            position: absolute;
+            left: 12px;
+            top: 50%;
+            transform: translateY(-50%);
+            color: var(--text-muted);
+        }
+
+        .type-filters {
+            display: flex;
+            gap: 8px;
+        }
+
+        .type-filter {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            padding: 6px 12px;
+            background: var(--bg);
+            border: 1px solid var(--border);
+            border-radius: 20px;
+            font-size: 12px;
+            cursor: pointer;
+            transition: all 0.2s;
+            color: var(--text-secondary);
+        }
+
+        .type-filter:hover {
+            border-color: var(--text-muted);
+        }
+
+        .type-filter.active {
+            border-color: var(--color-source);
+            background: rgba(88, 166, 255, 0.1);
+            color: var(--text);
+        }
+
+        .type-filter .dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+        }
+
+        .toolbar-actions {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-left: auto;
+        }
+
+        .action-btn {
+            width: 36px;
+            height: 36px;
+            border: 1px solid var(--border);
+            background: var(--bg);
+            color: var(--text-secondary);
+            border-radius: 8px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.2s;
+        }
+
+        .action-btn:hover {
+            border-color: var(--color-source);
+            color: var(--text);
+        }
+
+        .zoom-display {
+            font-size: 12px;
+            color: var(--text-secondary);
+            min-width: 50px;
+            text-align: center;
+            padding: 0 8px;
+        }
+
+        /* 画布区域 */
+        .canvas {
+            position: fixed;
+            top: 60px;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: var(--bg);
+        }
+
+        #graph {
+            width: 100%;
+            height: 100%;
+        }
+
+        /* 背景 */
+        .canvas::before {
+            content: '';
+            position: absolute;
+            inset: 0;
+            background: 
+                radial-gradient(ellipse at 30% 20%, rgba(88, 166, 255, 0.03) 0%, transparent 50%),
+                radial-gradient(ellipse at 70% 80%, rgba(163, 113, 247, 0.03) 0%, transparent 50%);
+            pointer-events: none;
+        }
+
+        .grid-pattern {
+            position: absolute;
+            inset: 0;
+            background-image: 
+                linear-gradient(rgba(255,255,255,0.02) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(255,255,255,0.02) 1px, transparent 1px);
+            background-size: 30px 30px;
+            pointer-events: none;
+        }
+
+        /* 节点样式 */
+        .node {
+            cursor: pointer;
+        }
+
+        .node-bg {
+            transition: filter 0.2s;
+        }
+
+        .node:hover .node-bg {
+            filter: brightness(1.2);
+        }
+
+        .node-icon {
+            font-size: 24px;
+            text-anchor: middle;
+            dominant-baseline: central;
+        }
+
+        .node-title {
+            font-size: 11px;
+            font-weight: 500;
+            fill: var(--text);
+            text-anchor: middle;
+        }
+
+        .node-sub {
+            font-size: 9px;
+            fill: var(--text-secondary);
+            text-anchor: middle;
+        }
+
+        /* 连线 */
+        .link {
+            fill: none;
+            stroke-opacity: 0.4;
+            transition: stroke-opacity 0.2s;
+        }
+
+        .link:hover {
+            stroke-opacity: 0.8;
+        }
+
+        /* 详情面板 */
+        .panel {
+            position: fixed;
+            top: 60px;
+            right: 0;
+            bottom: 0;
+            width: 400px;
+            background: var(--bg-secondary);
+            border-left: 1px solid var(--border);
+            z-index: 50;
+            overflow-y: auto;
+            transform: translateX(100%);
+            transition: transform 0.3s ease;
+        }
+
+        .panel.open {
+            transform: translateX(0);
+        }
+
+        .panel-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 16px 20px;
+            border-bottom: 1px solid var(--border);
+            position: sticky;
+            top: 0;
+            background: var(--bg-secondary);
+            z-index: 1;
+        }
+
+        .panel-title {
+            font-size: 13px;
+            color: var(--text-secondary);
+        }
+
+        .panel-close {
+            width: 28px;
+            height: 28px;
+            border: none;
+            background: var(--bg-card);
+            color: var(--text-secondary);
+            border-radius: 6px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .panel-close:hover {
+            background: var(--border);
+            color: var(--text);
+        }
+
+        .panel-body {
+            padding: 20px;
+        }
+
+        .type-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 6px 12px;
+            border-radius: 6px;
+            font-size: 12px;
+            font-weight: 500;
+            margin-bottom: 12px;
+        }
+
+        .type-badge.source { background: rgba(88, 166, 255, 0.15); color: var(--color-source); border: 1px solid rgba(88, 166, 255, 0.3); }
+        .type-badge.table { background: rgba(63, 185, 80, 0.15); color: var(--color-table); border: 1px solid rgba(63, 185, 80, 0.3); }
+        .type-badge.field { background: rgba(163, 113, 247, 0.15); color: var(--color-field); border: 1px solid rgba(163, 113, 247, 0.3); }
+        .type-badge.metric { background: rgba(247, 129, 102, 0.15); color: var(--color-metric); border: 1px solid rgba(247, 129, 102, 0.3); }
+        .type-badge.report { background: rgba(255, 166, 87, 0.15); color: var(--color-report); border: 1px solid rgba(255, 166, 87, 0.3); }
+        .type-badge.event { background: rgba(121, 192, 255, 0.15); color: var(--color-event); border: 1px solid rgba(121, 192, 255, 0.3); }
+        .type-badge.tag { background: rgba(210, 168, 255, 0.15); color: var(--color-tag); border: 1px solid rgba(210, 168, 255, 0.3); }
+        .type-badge.task { background: rgba(210, 153, 34, 0.15); color: var(--color-task); border: 1px solid rgba(210, 153, 34, 0.3); }
+
+        .node-name {
+            font-size: 22px;
+            font-weight: 700;
+            margin-bottom: 8px;
+            font-family: 'SF Mono', Monaco, monospace;
+            word-break: break-all;
+        }
+
+        .node-desc {
+            font-size: 14px;
+            color: var(--text-secondary);
+            line-height: 1.6;
+            margin-bottom: 20px;
+        }
+
+        .info-section {
+            margin-bottom: 24px;
+        }
+
+        .info-title {
+            font-size: 11px;
+            font-weight: 600;
+            color: var(--text-muted);
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            margin-bottom: 12px;
+        }
+
+        .info-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+        }
+
+        .info-card {
+            background: var(--bg-card);
+            border-radius: 8px;
+            padding: 12px;
+        }
+
+        .info-label {
+            font-size: 10px;
+            color: var(--text-muted);
+            margin-bottom: 4px;
+        }
+
+        .info-value {
+            font-size: 14px;
+            font-weight: 600;
+        }
+
+        .lineage-section {
+            margin-bottom: 24px;
+        }
+
+        .lineage-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 12px;
+        }
+
+        .lineage-count {
+            font-size: 11px;
+            color: var(--color-source);
+        }
+
+        .lineage-item {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 10px 12px;
+            background: var(--bg-card);
+            border: 1px solid transparent;
+            border-radius: 8px;
+            margin-bottom: 8px;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .lineage-item:hover {
+            border-color: var(--color-source);
+            background: rgba(88, 166, 255, 0.05);
+        }
+
+        .lineage-icon {
+            width: 40px;
+            height: 40px;
+            border-radius: 8px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 18px;
+        }
+
+        .lineage-info {
+            flex: 1;
+            min-width: 0;
+        }
+
+        .lineage-name {
+            font-size: 13px;
+            font-weight: 500;
+            margin-bottom: 2px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .lineage-type {
+            font-size: 11px;
+            color: var(--text-muted);
+        }
+
+        .lineage-arrow {
+            color: var(--text-muted);
+        }
+
+        /* 图例 */
+        .legend {
+            position: fixed;
+            bottom: 20px;
+            left: 20px;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 16px;
+            padding: 14px 20px;
+            background: var(--bg-secondary);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            z-index: 50;
+            max-width: 600px;
+        }
+
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 11px;
+            color: var(--text-secondary);
+        }
+
+        .legend-icon {
+            width: 28px;
+            height: 28px;
+            border-radius: 6px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 14px;
+        }
+
+        /* 提示 */
+        .hint {
+            position: fixed;
+            bottom: 90px;
+            left: 20px;
+            font-size: 11px;
+            color: var(--text-muted);
+            z-index: 50;
+        }
+
+        /* 提示框 */
+        .tooltip {
+            position: absolute;
+            padding: 12px 16px;
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 0.2s;
+            z-index: 1000;
+            box-shadow: 0 8px 32px rgba(0,0,0,0.4);
+            max-width: 300px;
+        }
+
+        .tooltip.visible { opacity: 1; }
+        .tooltip-name { font-weight: 600; margin-bottom: 4px; font-size: 14px; }
+        .tooltip-type { font-size: 12px; color: var(--text-muted); }
+
+        /* 滚动条 */
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+    </style>
+</head>
+<body>
+    <div class="toolbar">
+        <div class="toolbar-title">
+            <span class="icon">🕸️</span>
+            数据血缘图谱
+        </div>
+
+        <div class="search-box">
+            <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/>
+            </svg>
+            <input type="text" placeholder="搜索表、指标、报表..." id="search-input">
+        </div>
+
+        <div class="type-filters">
+            <div class="type-filter active" data-type="source">
+                <div class="dot" style="background: var(--color-source)"></div>
+                数据源
+            </div>
+            <div class="type-filter active" data-type="table">
+                <div class="dot" style="background: var(--color-table)"></div>
+                数据表
+            </div>
+            <div class="type-filter active" data-type="field">
+                <div class="dot" style="background: var(--color-field)"></div>
+                字段
+            </div>
+            <div class="type-filter active" data-type="metric">
+                <div class="dot" style="background: var(--color-metric)"></div>
+                指标
+            </div>
+            <div class="type-filter active" data-type="report">
+                <div class="dot" style="background: var(--color-report)"></div>
+                报表
+            </div>
+            <div class="type-filter active" data-type="event">
+                <div class="dot" style="background: var(--color-event)"></div>
+                埋点
+            </div>
+            <div class="type-filter active" data-type="tag">
+                <div class="dot" style="background: var(--color-tag)"></div>
+                标签
+            </div>
+            <div class="type-filter active" data-type="task">
+                <div class="dot" style="background: var(--color-task)"></div>
+                任务
+            </div>
+        </div>
+
+        <div class="toolbar-actions">
+            <button class="action-btn" onclick="zoomIn()" title="放大">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35M11 8v6M8 11h6"/>
+                </svg>
+            </button>
+            <span class="zoom-display" id="zoom-level">100%</span>
+            <button class="action-btn" onclick="zoomOut()" title="缩小">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35M8 11h6"/>
+                </svg>
+            </button>
+            <button class="action-btn" onclick="fitView()" title="适应画布">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M8 3H5a2 2 0 00-2 2v3m18 0V5a2 2 0 00-2-2h-3m0 18h3a2 2 0 002-2v-3M3 16v3a2 2 0 002 2h3"/>
+                </svg>
+            </button>
+        </div>
+    </div>
+
+    <div class="canvas">
+        <div class="grid-pattern"></div>
+        <svg id="graph"></svg>
+    </div>
+
+    <aside class="panel" id="panel">
+        <div class="panel-header">
+            <span class="panel-title">节点详情</span>
+            <button class="panel-close" onclick="closePanel()">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M18 6L6 18M6 6l12 12"/>
+                </svg>
+            </button>
+        </div>
+        <div class="panel-body" id="panel-body"></div>
+    </aside>
+
+    <div class="legend">
+        <div class="legend-item">
+            <div class="legend-icon" style="background: rgba(88,166,255,0.2)">🗄️</div>
+            数据源
+        </div>
+        <div class="legend-item">
+            <div class="legend-icon" style="background: rgba(63,185,80,0.2)">📊</div>
+            数据表
+        </div>
+        <div class="legend-item">
+            <div class="legend-icon" style="background: rgba(163,113,247,0.2)">📋</div>
+            字段
+        </div>
+        <div class="legend-item">
+            <div class="legend-icon" style="background: rgba(247,129,102,0.2)">📈</div>
+            指标
+        </div>
+        <div class="legend-item">
+            <div class="legend-icon" style="background: rgba(255,166,87,0.2)">📑</div>
+            报表
+        </div>
+        <div class="legend-item">
+            <div class="legend-icon" style="background: rgba(121,192,255,0.2)">📨</div>
+            埋点
+        </div>
+        <div class="legend-item">
+            <div class="legend-icon" style="background: rgba(210,168,255,0.2)">🏷️</div>
+            标签
+        </div>
+        <div class="legend-item">
+            <div class="legend-icon" style="background: rgba(210,153,34,0.2)">⚡</div>
+            任务
+        </div>
+    </div>
+
+    <div class="hint">💡 滚动缩放 | 拖拽平移 | 点击节点查看详情</div>
+
+    <div class="tooltip" id="tooltip">
+        <div class="tooltip-name"></div>
+        <div class="tooltip-type"></div>
+    </div>
+
+    <script>
+        // 节点类型配置
+        const typeConfig = {
+            source: { color: '#58a6ff', icon: '🗄️', label: '数据源' },
+            table: { color: '#3fb950', icon: '📊', label: '数据表' },
+            field: { color: '#a371f7', icon: '📋', label: '字段' },
+            metric: { color: '#f78166', icon: '📈', label: '指标' },
+            report: { color: '#ffa657', icon: '📑', label: '报表' },
+            event: { color: '#79c0ff', icon: '📨', label: '埋点' },
+            tag: { color: '#d2a8ff', icon: '🏷️', label: '标签' },
+            task: { color: '#d29922', icon: '⚡', label: '任务' }
+        };
+
+        const linkColors = {
+            derives: '#a371f7',
+            aggregates: '#d29922',
+            joins: '#8b5cf6',
+            queries: '#58a6ff',
+            generates: '#3fb950',
+            triggers: '#f78166',
+            powers: '#ffa657',
+            feeds: '#79c0ff',
+            contains: '#d2a8ff'
+        };
+
+        // 数据定义
+        const graphData = {
+            nodes: [
+                // 数据源
+                { id: 'src_mysql', name: 'MySQL用户库', type: 'source', icon: '🗄️', 
+                  desc: '业务系统MySQL数据库', meta: { db: 'user_center', host: '10.0.1.10', size: '256GB' }},
+                { id: 'src_kafka', name: 'Kafka事件流', type: 'source', icon: '📨', 
+                  desc: '用户行为埋点事件流', meta: { cluster: 'kafka-prod', topic: 'user_events', rate: '50K/s' }},
+                { id: 'src_api', name: 'API接口', type: 'source', icon: '🔗', 
+                  desc: '第三方API数据源', meta: { provider: '支付/物流', qps: '2000' }},
+                
+                // 埋点
+                { id: 'evt_click', name: '页面点击', type: 'event', icon: '👆', 
+                  desc: '页面元素点击事件', meta: { platform: 'APP/Web', event: 'click' }},
+                { id: 'evt_pageview', name: '页面浏览', type: 'event', icon: '👁️', 
+                  desc: '页面浏览事件', meta: { platform: 'APP/Web/H5', event: 'pageview' }},
+                { id: 'evt_purchase', name: '下单事件', type: 'event', icon: '🛒', 
+                  desc: '商品下单事件', meta: { platform: 'APP', event: 'purchase' }},
+                
+                // 标签
+                { id: 'tag_vip', name: 'VIP会员', type: 'tag', icon: '👑', 
+                  desc: 'VIP会员等级标签', meta: { levels: '1-5级', update: '每日' }},
+                { id: 'tag_active', name: '活跃度', type: 'tag', icon: '🔥', 
+                  desc: '用户活跃度标签', meta: { levels: '高/中/低', update: '实时' }},
+                { id: 'tag_interest', name: '兴趣偏好', type: 'tag', icon: '💡', 
+                  desc: '用户兴趣偏好标签', meta: { categories: '20+', update: '每周' }},
+                
+                // ODS层表
+                { id: 'ods_user', name: 'ods_user_info', type: 'table', icon: '📊', 
+                  desc: '用户信息原始表', layer: 'ODS', meta: { size: '48GB', rows: '850万', partition: 'dt' }},
+                { id: 'ods_order', name: 'ods_order_detail', type: 'table', icon: '📊', 
+                  desc: '订单明细原始表', layer: 'ODS', meta: { size: '256GB', rows: '2.1亿', partition: 'dt' }},
+                { id: 'ods_event', name: 'ods_user_events', type: 'table', icon: '📊', 
+                  desc: '用户行为事件表', layer: 'ODS', meta: { size: '180GB', rows: '8.5亿', partition: 'dt' }},
+                
+                // DWD层表
+                { id: 'dwd_user', name: 'dwd_user_base', type: 'table', icon: '📊', 
+                  desc: '用户基础信息表', layer: 'DWD', meta: { size: '32GB', rows: '820万', partition: 'dt' }},
+                { id: 'dwd_order', name: 'dwd_order_base', type: 'table', icon: '📊', 
+                  desc: '订单明细事实表', layer: 'DWD', meta: { size: '128GB', rows: '1.8亿', partition: 'dt' }},
+                { id: 'dwd_product', name: 'dwd_product_base', type: 'table', icon: '📊', 
+                  desc: '商品基础信息表', layer: 'DWD', meta: { size: '12GB', rows: '120万', partition: 'dt' }},
+                
+                // DWS层表
+                { id: 'dws_user_profile', name: 'dws_user_profile', type: 'table', icon: '📊', 
+                  desc: '用户画像宽表', layer: 'DWS', meta: { size: '48GB', rows: '800万', partition: 'dt' }},
+                { id: 'dws_order_stats', name: 'dws_order_stats_di', type: 'table', icon: '📊', 
+                  desc: '订单统计日表', layer: 'DWS', meta: { size: '8GB', rows: '365万', partition: 'dt' }},
+                
+                // ADS层表
+                { id: 'ads_gmv', name: 'ads_gmv_daily', type: 'table', icon: '📊', 
+                  desc: 'GMV汇总表', layer: 'ADS', meta: { size: '2GB', rows: '365', storage: 'MySQL' }},
+                
+                // 字段
+                { id: 'fld_user_id', name: 'user_id', type: 'field', icon: '🔑', 
+                  desc: '用户唯一标识', meta: { type: 'STRING', nullable: false }},
+                { id: 'fld_order_amount', name: 'order_amount', type: 'field', icon: '💰', 
+                  desc: '订单金额', meta: { type: 'DECIMAL(12,2)', nullable: false }},
+                { id: 'fld_create_time', name: 'create_time', type: 'field', icon: '⏰', 
+                  desc: '创建时间', meta: { type: 'TIMESTAMP', nullable: false }},
+                
+                // 指标
+                { id: 'metric_gmv', name: 'GMV', type: 'metric', icon: '💎', 
+                  desc: '商品交易总额', meta: { formula: 'SUM(order_amount)', agg: 'SUM' }},
+                { id: 'metric_orders', name: '订单数', type: 'metric', icon: '📦', 
+                  desc: '有效订单数量', meta: { formula: 'COUNT(order_id)', agg: 'COUNT' }},
+                { id: 'metric_dau', name: 'DAU', type: 'metric', icon: '👥', 
+                  desc: '日活跃用户数', meta: { formula: 'COUNT(DISTINCT user_id)', agg: 'COUNT DISTINCT' }},
+                { id: 'metric_arpu', name: 'ARPU', type: 'metric', icon: '💵', 
+                  desc: '用户平均收入', meta: { formula: 'GMV / 用户数', agg: 'CALCULATED' }},
+                
+                // 报表
+                { id: 'rpt_growth', name: '业务增长日报', type: 'report', icon: '📈', 
+                  desc: '核心业务指标日报', meta: { dashboard: '管理层', refresh: '每日9点' }},
+                { id: 'rpt_user', name: '用户分析看板', type: 'report', icon: '👤', 
+                  desc: '用户画像分析报表', meta: { dashboard: '运营部', refresh: '实时' }},
+                { id: 'rpt_product', name: '商品销售报表', type: 'report', icon: '🏪', 
+                  desc: '商品销售排行榜', meta: { dashboard: '商品部', refresh: '每小时' }},
+                
+                // 任务
+                { id: 'task_sync', name: '用户数据同步', type: 'task', icon: '⚡', 
+                  desc: 'MySQL用户数据同步', meta: { schedule: '00:30', duration: '25min' }},
+                { id: 'task_etl', name: '订单ETL', type: 'task', icon: '⚡', 
+                  desc: '订单数据清洗转换', meta: { schedule: '02:00', duration: '38min' }},
+                { id: 'task_profile', name: '画像构建', type: 'task', icon: '⚡', 
+                  desc: '用户画像构建任务', meta: { schedule: '06:00', duration: '42min' }},
+                { id: 'task_report', name: '日报生成', type: 'task', icon: '⚡', 
+                  desc: '业务日报生成', meta: { schedule: '09:00', duration: '8min' }},
+            ],
+            links: [
+                // 数据源 -> ODS
+                { source: 'src_mysql', target: 'ods_user', type: 'feeds' },
+                { source: 'src_mysql', target: 'ods_order', type: 'feeds' },
+                { source: 'src_kafka', target: 'ods_event', type: 'feeds' },
+                { source: 'src_api', target: 'ods_order', type: 'feeds' },
+                
+                // 埋点 -> ODS事件
+                { source: 'evt_click', target: 'ods_event', type: 'feeds' },
+                { source: 'evt_pageview', target: 'ods_event', type: 'feeds' },
+                { source: 'evt_purchase', target: 'ods_event', type: 'feeds' },
+                
+                // ODS -> DWD
+                { source: 'ods_user', target: 'dwd_user', type: 'derives' },
+                { source: 'ods_order', target: 'dwd_order', type: 'derives' },
+                { source: 'ods_user', target: 'dwd_product', type: 'derives' },
+                
+                // 标签 -> 用户画像
+                { source: 'tag_vip', target: 'dws_user_profile', type: 'contains' },
+                { source: 'tag_active', target: 'dws_user_profile', type: 'contains' },
+                { source: 'tag_interest', target: 'dws_user_profile', type: 'contains' },
+                
+                // DWD -> DWS
+                { source: 'dwd_user', target: 'dws_user_profile', type: 'joins' },
+                { source: 'dwd_order', target: 'dws_user_profile', type: 'joins' },
+                { source: 'dwd_order', target: 'dws_order_stats', type: 'aggregates' },
+                { source: 'dwd_product', target: 'dws_order_stats', type: 'joins' },
+                
+                // DWS -> ADS
+                { source: 'dws_order_stats', target: 'ads_gmv', type: 'aggregates' },
+                
+                // 字段派生
+                { source: 'ods_user', target: 'fld_user_id', type: 'derives' },
+                { source: 'ods_order', target: 'fld_order_amount', type: 'derives' },
+                { source: 'ods_order', target: 'fld_create_time', type: 'derives' },
+                
+                // 指标计算
+                { source: 'fld_order_amount', target: 'metric_gmv', type: 'aggregates' },
+                { source: 'dwd_order', target: 'metric_orders', type: 'aggregates' },
+                { source: 'dwd_user', target: 'metric_dau', type: 'aggregates' },
+                { source: 'metric_gmv', target: 'metric_arpu', type: 'queries' },
+                
+                // 任务链路
+                { source: 'src_mysql', target: 'task_sync', type: 'feeds' },
+                { source: 'task_sync', target: 'ods_user', type: 'generates' },
+                { source: 'ods_order', target: 'task_etl', type: 'feeds' },
+                { source: 'task_etl', target: 'dwd_order', type: 'generates' },
+                { source: 'dwd_user', target: 'task_profile', type: 'feeds' },
+                { source: 'dwd_order', target: 'task_profile', type: 'feeds' },
+                { source: 'task_profile', target: 'dws_user_profile', type: 'generates' },
+                { source: 'dws_order_stats', target: 'task_report', type: 'feeds' },
+                { source: task_report', target: 'ads_gmv', type: 'generates' },
+                
+                // 报表数据源
+                { source: 'ads_gmv', target: 'rpt_growth', type: 'powers' },
+                { source: 'dws_user_profile', target: 'rpt_user', type: 'powers' },
+                { source: 'dws_order_stats', target: 'rpt_product', type: 'powers' },
+                { source: 'metric_gmv', target: 'rpt_growth', type: 'powers' },
+                { source: 'metric_dau', target: 'rpt_user', type: 'powers' },
+            ]
+        };
+
+        // 全局变量
+        let svg, g, zoom, transform, simulation;
+        let activeFilters = { source: true, table: true, field: true, metric: true, report: true, event: true, tag: true, task: true };
+
+        // 初始化
+        function init() {
+            svg = d3.select('#graph');
+            const container = document.querySelector('.canvas');
+            const width = container.clientWidth;
+            const height = container.clientHeight;
+
+            svg.attr('viewBox', [0, 0, width, height]);
+
+            // 缩放
+            zoom = d3.zoom()
+                .scaleExtent([0.1, 4])
+                .on('zoom', (e) => {
+                    g.attr('transform', e.transform);
+                    transform = e.transform;
+                    updateZoom();
+                });
+
+            svg.call(zoom);
+            svg.call(zoom.translateTo, 0.5, width / 2, height / 2);
+
+            // 箭头
+            const defs = svg.append('defs');
+            Object.entries(linkColors).forEach(([type, color]) => {
+                defs.append('marker')
+                    .attr('id', `arrow-${type}`)
+                    .attr('viewBox', '0 -4 8 8')
+                    .attr('refX', 28)
+                    .attr('refY', 0)
+                    .attr('markerWidth', 5)
+                    .attr('markerHeight', 5)
+                    .attr('orient', 'auto')
+                    .append('path')
+                    .attr('d', 'M0,-4L8,0L0,4')
+                    .attr('fill', color);
+            });
+
+            g = svg.append('g');
+            
+            // 事件
+            document.querySelectorAll('.type-filter').forEach(f => {
+                f.addEventListener('click', () => {
+                    const type = f.dataset.type;
+                    activeFilters[type] = !activeFilters[type];
+                    f.classList.toggle('active');
+                    render();
+                });
+            });
+
+            document.getElementById('search-input').addEventListener('keyup', (e) => {
+                if (e.key === 'Enter') {
+                    const q = e.target.value.toLowerCase();
+                    if (q) {
+                        const node = graphData.nodes.find(n => n.name.toLowerCase().includes(q));
+                        if (node) focusNode(node.id);
+                    }
+                }
+            });
+
+            window.addEventListener('resize', () => {
+                const c = document.querySelector('.canvas');
+                svg.attr('viewBox', [0, 0, c.clientWidth, c.clientHeight]);
+            });
+
+            render();
+        }
+
+        // 布局计算
+        function layout() {
+            const c = document.querySelector('.canvas');
+            const W = c.clientWidth;
+            const H = c.clientHeight;
+
+            const levels = {
+                source: [], event: [], tag: [],
+                ods: [], dwd: [], dws: [], ads: [],
+                field: [], metric: [], report: [], task: []
+            };
+
+            graphData.nodes.forEach(n => {
+                if (n.type === 'source') levels.source.push(n);
+                else if (n.type === 'event') levels.event.push(n);
+                else if (n.type === 'tag') levels.tag.push(n);
+                else if (n.layer === 'ODS') levels.ods.push(n);
+                else if (n.layer === 'DWD') levels.dwd.push(n);
+                else if (n.layer === 'DWS') levels.dws.push(n);
+                else if (n.layer === 'ADS') levels.ads.push(n);
+                else if (n.type === 'field') levels.field.push(n);
+                else if (n.type === 'metric') levels.metric.push(n);
+                else if (n.type === 'report') levels.report.push(n);
+                else if (n.type === 'task') levels.task.push(n);
+            });
+
+            const spacing = { x: 200, y: 60 };
+            const startX = 80;
+
+            const layoutLevel = (nodes, level, y) => {
+                const totalW = nodes.length * spacing.x;
+                const sx = Math.max(startX, (W - totalW) / 2);
+                nodes.forEach((n, i) => {
+                    n.x = sx + i * spacing.x + spacing.x / 2;
+                    n.y = y;
+                });
+            };
+
+            let y = 80;
+            layoutLevel(levels.source, 0, y); y += spacing.y + 20;
+            layoutLevel(levels.event, 1, y); y += spacing.y + 20;
+            layoutLevel(levels.tag, 2, y); y += spacing.y + 30;
+            layoutLevel(levels.ods, 3, y); y += spacing.y + 20;
+            layoutLevel(levels.dwd, 4, y); y += spacing.y + 20;
+            layoutLevel(levels.field, 5, y); y += spacing.y + 20;
+            layoutLevel(levels.dws, 6, y); y += spacing.y + 20;
+            layoutLevel(levels.ads, 7, y); y += spacing.y + 30;
+            layoutLevel(levels.metric, 8, y); y += spacing.y + 20;
+            layoutLevel(levels.task, 9, y); y += spacing.y + 20;
+            layoutLevel(levels.report, 10, y);
+        }
+
+        // 渲染
+        function render() {
+            layout();
+            g.selectAll('*').remove();
+
+            const visible = graphData.nodes.filter(n => activeFilters[n.type]);
+            const links = graphData.links.filter(l => {
+                const sid = l.source.id || l.source;
+                const tid = l.target.id || l.target;
+                return visible.find(n => n.id === sid) && visible.find(n => n.id === tid);
+            });
+
+            // 连线
+            const linkG = g.append('g');
+            linkG.selectAll('path')
+                .data(links)
+                .enter()
+                .append('path')
+                .attr('class', 'link')
+                .attr('stroke', d => linkColors[d.type] || '#666')
+                .attr('stroke-width', 1.5)
+                .attr('marker-end', d => `url(#arrow-${d.type})`)
+                .attr('d', d => {
+                    const s = visible.find(n => n.id === (d.source.id || d.source));
+                    const t = visible.find(n => n.id === (d.target.id || d.target));
+                    if (!s || !t) return '';
+                    const mx = (s.x + t.x) / 2;
+                    return `M${s.x},${s.y} Q${mx},${s.y} ${t.x},${t.y}`;
+                });
+
+            // 节点
+            const nodeG = g.append('g');
+            const nodes = nodeG.selectAll('.node')
+                .data(visible)
+                .enter()
+                .append('g')
+                .attr('class', 'node')
+                .attr('transform', d => `translate(${d.x},${d.y})`)
+                .call(d3.drag()
+                    .on('start', (e, d) => { d.fx = d.x; d.fy = d.y; })
+                    .on('drag', (e, d) => { d.fx = e.x; d.fy = e.y; render(); })
+                    .on('end', (e, d) => { d.fx = null; d.fy = null; })
+                )
+                .on('click', (e, d) => { e.stopPropagation(); showDetail(d); })
+                .on('mouseenter', showTip)
+                .on('mouseleave', hideTip);
+
+            const cfg = d => typeConfig[d.type];
+
+            // 背景
+            nodes.append('rect')
+                .attr('x', -60)
+                .attr('y', -22)
+                .attr('width', 120)
+                .attr('height', 44)
+                .attr('rx', 10)
+                .attr('fill', d => cfg(d).color)
+                .attr('opacity', 0.15)
+                .attr('stroke', d => cfg(d).color)
+                .attr('stroke-width', 1.5);
+
+            // 图标
+            nodes.append('text')
+                .attr('x', -45)
+                .attr('y', 2)
+                .attr('class', 'node-icon')
+                .text(d => cfg(d).icon);
+
+            // 名称
+            nodes.append('text')
+                .attr('x', 0)
+                .attr('y', -4)
+                .attr('class', 'node-title')
+                .text(d => d.name.length > 14 ? d.name.slice(0, 12) + '..' : d.name);
+
+            // 子标题
+            nodes.append('text')
+                .attr('x', 0)
+                .attr('y', 12)
+                .attr('class', 'node-sub')
+                .text(d => cfg(d).label);
+        }
+
+        // 详情面板
+        function showDetail(node) {
+            const panel = document.getElementById('panel');
+            const body = document.getElementById('panel-body');
+            const cfg = typeConfig[node.type];
+
+            let metaHtml = '';
+            if (node.meta) {
+                metaHtml = '<div class="info-grid">';
+                Object.entries(node.meta).forEach(([k, v]) => {
+                    metaHtml += `<div class="info-card">
+                        <div class="info-label">${k}</div>
+                        <div class="info-value">${v}</div>
+                    </div>`;
+                });
+                metaHtml += '</div>';
+            }
+
+            const upstream = graphData.links.filter(l => (l.target.id || l.target) === node.id)
+                .map(l => ({ node: graphData.nodes.find(n => n.id === (l.source.id || l.source)), type: l.type }))
+                .filter(l => l.node);
+
+            const downstream = graphData.links.filter(l => (l.source.id || l.source) === node.id)
+                .map(l => ({ node: graphData.nodes.find(n => n.id === (l.target.id || l.target)), type: l.type }))
+                .filter(l => l.node);
+
+            body.innerHTML = `
+                <div class="type-badge ${node.type}">${cfg.icon} ${cfg.label}</div>
+                <div class="node-name">${node.name}</div>
+                <div class="node-desc">${node.desc}</div>
+                
+                <div class="info-section">
+                    <div class="info-title">节点信息</div>
+                    ${metaHtml}
+                </div>
+
+                ${upstream.length ? `
+                <div class="lineage-section">
+                    <div class="lineage-header">
+                        <div class="info-title" style="margin:0">上游依赖</div>
+                        <div class="lineage-count">${upstream.length}个</div>
+                    </div>
+                    ${upstream.map(u => `
+                        <div class="lineage-item" onclick="focusNode('${u.node.id}')">
+                            <div class="lineage-icon" style="background:${typeConfig[u.node.type].color}22">
+                                ${typeConfig[u.node.type].icon}
+                            </div>
+                            <div class="lineage-info">
+                                <div class="lineage-name">${u.node.name}</div>
+                                <div class="lineage-type">${u.type}</div>
+                            </div>
+                            <div class="lineage-arrow">←</div>
+                        </div>
+                    `).join('')}
+                </div>
+                ` : ''}
+
+                ${downstream.length ? `
+                <div class="lineage-section">
+                    <div class="lineage-header">
+                        <div class="info-title" style="margin:0">下游影响</div>
+                        <div class="lineage-count">${downstream.length}个</div>
+                    </div>
+                    ${downstream.map(d => `
+                        <div class="lineage-item" onclick="focusNode('${d.node.id}')">
+                            <div class="lineage-icon" style="background:${typeConfig[d.node.type].color}22">
+                                ${typeConfig[d.node.type].icon}
+                            </div>
+                            <div class="lineage-info">
+                                <div class="lineage-name">${d.node.name}</div>
+                                <div class="lineage-type">${d.type}</div>
+                            </div>
+                            <div class="lineage-arrow">→</div>
+                        </div>
+                    `).join('')}
+                </div>
+                ` : ''}
+            `;
+
+            panel.classList.add('open');
+        }
+
+        function closePanel() {
+            document.getElementById('panel').classList.remove('open');
+        }
+
+        function focusNode(id) {
+            const node = graphData.nodes.find(n => n.id === id);
+            if (!node) return;
+            const c = document.querySelector('.canvas');
+            const W = c.clientWidth, H = c.clientHeight;
+            svg.transition().duration(600).call(
+                zoom.transform,
+                d3.zoomIdentity.translate(W/2, H/2).scale(1.5).translate(-node.x, -node.y)
+            );
+            showDetail(node);
+        }
+
+        function showTip(e, d) {
+            const tip = document.getElementById('tooltip');
+            tip.querySelector('.tooltip-name').textContent = d.name;
+            tip.querySelector('.tooltip-type').textContent = typeConfig[d.type].label + ' · ' + d.desc;
+            tip.style.left = e.pageX + 15 + 'px';
+            tip.style.top = e.pageY - 10 + 'px';
+            tip.classList.add('visible');
+        }
+
+        function hideTip() {
+            document.getElementById('tooltip').classList.remove('visible');
+        }
+
+        function updateZoom() {
+            const level = Math.round((transform || {k:1}).k * 100);
+            document.getElementById('zoom-level').textContent = level + '%';
+        }
+
+        function zoomIn() { svg.transition().duration(300).call(zoom.scaleBy, 1.4); }
+        function zoomOut() { svg.transition().duration(300).call(zoom.scaleBy, 0.7); }
+        function fitView() {
+            const c = document.querySelector('.canvas');
+            svg.transition().duration(500).call(zoom.transform, d3.zoomIdentity.translate(50, 50).scale(0.6));
+        }
+
+        init();
+    </script>
+</body>
+</html>

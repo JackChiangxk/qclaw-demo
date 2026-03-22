@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>数据血缘图谱 - 数梦Claw</title>
+<script src="https://d3js.org/d3.v7.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:'Inter',sans-serif;background:#030712;color:#f9fafb;overflow:hidden;height:100vh}
+.topbar{position:fixed;top:0;left:0;right:0;height:56px;background:rgba(3,7,18,.8);backdrop-filter:blur(20px);border-bottom:1px solid rgba(255,255,255,.06);display:flex;align-items:center;padding:0 24px;z-index:100;gap:20px}
+.brand{display:flex;align-items:center;gap:10px}
+.brand-icon{width:30px;height:30px;background:linear-gradient(135deg,#6366f1,#8b5cf6);border-radius:8px;display:flex;align-items:center;justify-content:center}
+.brand-name{font-size:15px;font-weight:700}
+.stats{display:flex;gap:24px;margin-left:auto}
+.stat{text-align:center}
+.stat-v{font-size:18px;font-weight:700;background:linear-gradient(135deg,#60a5fa,#a78bfa);-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+.stat-l{font-size:9px;color:#6b7280;text-transform:uppercase}
+.canvas{position:fixed;top:56px;left:0;right:0;bottom:0;background:#030712}
+#graph{width:100%;height:100%}
+.bg{position:fixed;inset:0;background:radial-gradient(ellipse 60% 40% at 50% 50%,rgba(99,102,241,.05) 0%,transparent 70%);pointer-events:none}
+.grid{position:fixed;inset:0;background-image:linear-gradient(rgba(255,255,255,.02) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.02) 1px,transparent 1px);background-size:40px 40px;pointer-events:none}
+.node rect{transition:all .2s;transform-origin:center}
+.node:hover rect{filter:brightness(1.2)}
+.link{fill:none;stroke-opacity:.4;transition:stroke-opacity .2s}
+.link:hover{stroke-opacity:.9;stroke-width:2}
+@keyframes flow{0%{stroke-dashoffset:0}100%{stroke-dashoffset:-20}}
+.link-flow{stroke-dasharray:6 10;animation:flow 1.5s linear infinite}
+.panel{position:fixed;top:56px;right:0;bottom:0;width:320px;background:rgba(3,7,18,.95);backdrop-filter:blur(20px);border-left:1px solid rgba(255,255,255,.06);z-index:50;transform:translateX(100%);transition:transform .3s;overflow-y:auto}
+.panel.open{transform:translateX(0)}
+.panel-hd{padding:16px;border-bottom:1px solid rgba(255,255,255,.06);display:flex;justify-content:space-between;align-items:center}
+.panel-title{font-size:13px;color:#9ca3af}
+.panel-close{width:28px;height:28px;border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.03);color:#9ca3af;border-radius:6px;cursor:pointer}
+.panel-close:hover{background:rgba(255,255,255,.1)}
+.panel-body{padding:16px}
+.badge{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:12px;font-size:10px;font-weight:500;margin-bottom:10px}
+.b-source{background:rgba(59,130,246,.15);color:#60a5fa;border:1px solid rgba(59,130,246,.3)}
+.b-ods{background:rgba(16,185,129,.15);color:#34d399;border:1px solid rgba(16,185,129,.3)}
+.b-dwd{background:rgba(6,182,212,.15);color:#22d3ee;border:1px solid rgba(6,182,212,.3)}
+.b-dws{background:rgba(139,92,246,.15);color:#a78bfa;border:1px solid rgba(139,92,246,.3)}
+.b-ads{background:rgba(245,158,11,.15);color:#fbbf24;border:1px solid rgba(245,158,11,.3)}
+.b-metric{background:rgba(236,72,153,.15);color:#f472b6;border:1px solid rgba(236,72,153,.3)}
+.b-report{background:rgba(249,115,22,.15);color:#fb923c;border:1px solid rgba(249,115,22,.3)}
+.b-task{background:rgba(100,116,139,.15);color:#94a3b8;border:1px solid rgba(100,116,139,.3)}
+.b-app{background:rgba(168,85,247,.15);color:#c084fc;border:1px solid rgba(168,85,247,.3)}
+.node-name{font-size:16px;font-weight:700;margin-bottom:4px;font-family:monospace}
+.node-desc{font-size:12px;color:#9ca3af;line-height:1.5;margin-bottom:14px}
+.sec{margin-bottom:16px}
+.sec-title{font-size:9px;font-weight:600;color:#6b7280;text-transform:uppercase;letter-spacing:.5px;margin-bottom:8px}
+.meta{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.meta-item{background:rgba(255,255,255,.02);border:1px solid rgba(255,255,255,.06);border-radius:8px;padding:10px}
+.meta-l{font-size:8px;color:#6b7280;margin-bottom:3px;text-transform:uppercase}
+.meta-v{font-size:12px;font-weight:600}
+.flow{display:flex;flex-direction:column;gap:4px}
+.flow-item{display:flex;align-items:center;gap:8px;padding:8px;background:rgba(255,255,255,.02);border:1px solid transparent;border-radius:6px;cursor:pointer;transition:all .2s}
+.flow-item:hover{background:rgba(99,102,241,.1);border-color:rgba(99,102,241,.3)}
+.flow-icon{width:28px;height:28px;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:12px}
+.flow-name{flex:1;font-size:11px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.flow-t{font-size:9px;color:#6b7280}
+.flow-arrow{color:#4b5563}
+.toolbar{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:4px;padding:8px 12px;background:rgba(3,7,18,.9);backdrop-filter:blur(20px);border:1px solid rgba(255,255,255,.08);border-radius:12px;z-index:50}
+.tool-btn{width:32px;height:32px;border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.03);color:#9ca3af;border-radius:6px;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:all .2s;font-size:14px}
+.tool-btn:hover{background:rgba(255,255,255,.1);color:#fff}
+.tool-btn.active{background:#6366f1;color:#fff;border-color:#6366f1}
+.tool-div{width:1px;height:18px;background:rgba(255,255,255,.1);margin:0 4px}
+.zoom-txt{font-size:11px;color:#9ca3af;min-width:40px;text-align:center}
+.legend{position:fixed;bottom:70px;left:16px;display:flex;flex-wrap:wrap;gap:12px;padding:10px 14px;background:rgba(3,7,18,.9);backdrop-filter:blur(20px);border:1px solid rgba(255,255,255,.06);border-radius:10px;z-index:50}
+.legend-item{display:flex;align-items:center;gap:5px;font-size:10px;color:#9ca3af}
+.legend-dot{width:8px;height:8px;border-radius:2px}
+.tooltip{position:absolute;padding:8px 12px;background:rgba(17,24,39,.95);border:1px solid rgba(255,255,255,.1);border-radius:8px;pointer-events:none;opacity:0;transition:opacity .2s;z-index:1000;backdrop-filter:blur(10px)}
+.tooltip.visible{opacity:1}
+.tooltip-name{font-weight:600;font-size:12px;margin-bottom:2px}
+.tooltip-desc{font-size:10px;color:#9ca3af}
+.hint{position:fixed;bottom:16px;left:16px;font-size:9px;color:#4b5563;z-index:40}
+::-webkit-scrollbar{width:4px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:rgba(255,255,255,.1);border-radius:2px}
+</style>
+</head>
+<body>
+<div class="bg"></div>
+<div class="grid"></div>
+
+<div class="topbar">
+<div class="brand">
+<div class="brand-icon">⬡</div>
+<span class="brand-name">数梦Claw - 数据血缘图谱</span>
+</div>
+<div class="stats">
+<div class="stat"><div class="stat-v">3</div><div class="stat-l">数据源</div></div>
+<div class="stat"><div class="stat-v">15</div><div class="stat-l">数据表</div></div>
+<div class="stat"><div class="stat-v">4</div><div class="stat-l">ETL任务</div></div>
+<div class="stat"><div class="stat-v">3</div><div class="stat-l">应用</div></div>
+</div>
+</div>
+
+<div class="canvas">
+<svg id="graph"></svg>
+</div>
+
+<div class="panel" id="panel">
+<div class="panel-hd">
+<span class="panel-title">节点详情</span>
+<button class="panel-close" onclick="closePanel()">✕</button>
+</div>
+<div class="panel-body" id="panel-body"></div>
+</div>
+
+<div class="toolbar">
+<button class="tool-btn" onclick="zoomIn()">+</button>
+<span class="zoom-txt" id="zoom-txt">100%</span>
+<button class="tool-btn" onclick="zoomOut()">−</button>
+<div class="tool-div"></div>
+<button class="tool-btn" onclick="fitView()">⊡</button>
+<div class="tool-div"></div>
+<button class="tool-btn active" onclick="setLayout('tree')" id="btn-tree">☰</button>
+<button class="tool-btn" onclick="setLayout('force')" id="btn-force">◎</button>
+</div>
+
+<div class="legend">
+<div class="legend-item"><div class="legend-dot" style="background:#3b82f6"></div>数据源</div>
+<div class="legend-item"><div class="legend-dot" style="background:#10b981"></div>ODS</div>
+<div class="legend-item"><div class="legend-dot" style="background:#06b6d4"></div>DWD</div>
+<div class="legend-item"><div class="legend-dot" style="background:#8b5cf6"></div>DWS</div>
+<div class="legend-item"><div class="legend-dot" style="background:#f59e0b"></div>ADS</div>
+<div class="legend-item"><div class="legend-dot" style="background:#ec4899"></div>指标</div>
+<div class="legend-item"><div class="legend-dot" style="background:#f97316"></div>报表</div>
+<div class="legend-item"><div class="legend-dot" style="background:#64748b"></div>任务</div>
+</div>
+
+<div class="hint">💡 拖拽节点 | 滚轮缩放 | 点击查看详情</div>
+
+<div class="tooltip" id="tooltip">
+<div class="tooltip-name"></div>
+<div class="tooltip-desc"></div>
+</div>
+
+<script>
+(function() {
+var colors = {source:'#3b82f6',ods:'#10b981',dwd:'#06b6d4',dws:'#8b5cf6',ads:'#f59e0b',metric:'#ec4899',report:'#f97316',task:'#64748b',app:'#a855f7'};
+var layerNames = {source:'数据源',ods:'ODS层',dwd:'DWD层',dws:'DWS层',ads:'ADS层',metric:'指标',report:'报表',task:'ETL任务',app:'应用'};
+
+var nodes = [
+{id:'src_mysql',name:'MySQL用户中心',type:'source',icon:'🗄️',desc:'用户中心数据库',m:{db:'user_center',host:'10.0.1.10',size:'128GB'}},
+{id:'src_order',name:'MySQL订单库',type:'source',icon:'🗄️',desc:'订单业务数据库',m:{db:'order_db',host:'10.0.1.11',size:'512GB'}},
+{id:'src_kafka',name:'Kafka事件流',type:'source',icon:'📨',desc:'埋点事件Kafka',m:{cluster:'kafka-prod',topic:'events',rate:'100K/s'}},
+{id:'ods_users',name:'ods_users',type:'ods',icon:'📊',desc:'用户信息原始表',m:{size:'80GB',rows:'2000万',partition:'dt'}},
+{id:'ods_orders',name:'ods_orders',type:'ods',icon:'📊',desc:'订单原始数据表',m:{size:'320GB',rows:'1.5亿',partition:'dt'}},
+{id:'ods_products',name:'ods_products',type:'ods',icon:'📊',desc:'商品原始表',m:{size:'45GB',rows:'500万',partition:'dt'}},
+{id:'ods_events',name:'ods_user_events',type:'ods',icon:'📊',desc:'用户行为事件表',m:{size:'200GB',rows:'10亿',partition:'dt'}},
+{id:'dwd_users',name:'dwd_dim_users',type:'dwd',icon:'📊',desc:'用户维度表',m:{size:'35GB',rows:'1800万',partition:'dt'}},
+{id:'dwd_orders',name:'dwd_fct_orders',type:'dwd',icon:'📊',desc:'订单事实表',m:{size:'180GB',rows:'1.2亿',partition:'dt'}},
+{id:'dwd_products',name:'dwd_dim_products',type:'dwd',icon:'📊',desc:'商品维度表',m:{size:'18GB',rows:'350万',partition:'dt'}},
+{id:'dwd_events',name:'dwd_events_detail',type:'dwd',icon:'📊',desc:'事件明细表',m:{size:'120GB',rows:'8亿',partition:'dt'}},
+{id:'dws_profile',name:'dws_user_profile',type:'dws',icon:'📊',desc:'用户画像宽表',m:{size:'60GB',rows:'1800万',partition:'dt'}},
+{id:'dws_order_stats',name:'dws_order_stats',type:'dws',icon:'📊',desc:'订单统计表',m:{size:'20GB',rows:'365万',partition:'dt'}},
+{id:'dws_product_stats',name:'dws_product_stats',type:'dws',icon:'📊',desc:'商品统计表',m:{size:'15GB',rows:'50万',partition:'dt'}},
+{id:'ads_gmv',name:'ads_trade_gmv',type:'ads',icon:'📊',desc:'GMV汇总表',m:{storage:'MySQL',rows:'730'}},
+{id:'ads_users',name:'ads_user_stats',type:'ads',icon:'📊',desc:'用户统计表',m:{storage:'MySQL',rows:'1800万'}},
+{id:'ads_retention',name:'ads_user_retention',type:'ads',icon:'📊',desc:'用户留存表',m:{storage:'MySQL',rows:'36500'}},
+{id:'m_gmv',name:'GMV',type:'metric',icon:'💰',desc:'商品交易总额',m:{formula:'SUM(order_amount)',agg:'SUM'}},
+{id:'m_orders',name:'订单数',type:'metric',icon:'📦',desc:'有效订单数',m:{formula:'COUNT(order_id)',agg:'COUNT'}},
+{id:'m_dau',name:'DAU',type:'metric',icon:'🔥',desc:'日活跃用户',m:{formula:'COUNT(DISTINCT user_id)',agg:'COUNT DISTINCT'}},
+{id:'rpt_daily',name:'业务增长日报',type:'report',icon:'📑',desc:'核心业务指标日报',m:{dashboard:'管理层',refresh:'每日9点'}},
+{id:'rpt_user',name:'用户分析看板',type:'report',icon:'👤',desc:'用户画像分析报表',m:{dashboard:'运营部',refresh:'实时'}},
+{id:'rpt_product',name:'商品销售报表',type:'report',icon:'🏪',desc:'商品销售排行榜',m:{dashboard:'商品部',refresh:'每小时'}},
+{id:'task_sync',name:'用户数据同步',type:'task',icon:'⚡',desc:'数据同步任务',m:{schedule:'0 0 * * *',duration:'20min'}},
+{id:'task_etl',name:'订单数据清洗',type:'task',icon:'⚡',desc:'ETL清洗任务',m:{schedule:'0 2 * * *',duration:'45min'}},
+{id:'task_stats',name:'统计汇总',type:'task',icon:'⚡',desc:'指标统计任务',m:{schedule:'0 6 * * *',duration:'30min'}},
+{id:'task_report',name:'日报生成',type:'task',icon:'⚡',desc:'报表生成任务',m:{schedule:'0 9 * * *',duration:'15min'}},
+{id:'app_board',name:'业务增长看板',type:'app',icon:'🚀',desc:'管理层业务看板',m:{url:'board.example.com',visits:'12K/日'}},
+{id:'app_export',name:'数据导出服务',type:'app',icon:'📤',desc:'数据导出API服务',m:{endpoint:'/api/export',calls:'3K/日'}},
+];
+
+var links = [
+{s:'src_mysql',t:'ods_users'},{s:'src_order',t:'ods_orders'},{s:'src_order',t:'ods_products'},
+{s:'src_kafka',t:'ods_events'},
+{s:'ods_users',t:'dwd_users'},{s:'ods_orders',t:'dwd_orders'},{s:'ods_products',t:'dwd_products'},
+{s:'ods_events',t:'dwd_events'},
+{s:'dwd_users',t:'dws_profile'},{s:'dwd_orders',t:'dws_profile'},{s:'dwd_orders',t:'dws_order_stats'},
+{s:'dwd_products',t:'dws_product_stats'},
+{s:'dws_profile',t:'ads_users'},{s:'dws_order_stats',t:'ads_gmv'},{s:'dws_profile',t:'ads_retention'},
+{s:'dwd_orders',t:'m_gmv'},{s:'dwd_orders',t:'m_orders'},{s:'dwd_events',t:'m_dau'},
+{s:'ads_gmv',t:'rpt_daily'},{s:'ads_users',t:'rpt_user'},{s:'dws_product_stats',t:'rpt_product'},
+{s:'src_mysql',t:'task_sync'},{s:'task_sync',t:'ods_users'},
+{s:'ods_orders',t:'task_etl'},{s:'task_etl',t:'dwd_orders'},
+{s:'dws_order_stats',t:'task_stats'},{s:'task_stats',t:'ads_gmv'},
+{s:'ads_gmv',t:'task_report'},{s:'task_report',t:'rpt_daily'},
+{s:'ads_gmv',t:'app_board'},{s:'rpt_user',t:'app_board'},{s:'ads_gmv',t:'app_export'},
+];
+
+var svg, g, zoom, sim, tf;
+var curLayout = 'tree';
+var nodeW = 60, nodeH = 48, gapX = 70, gapY = 70;
+var width, height;
+
+function init() {
+    svg = d3.select('#graph');
+    width = window.innerWidth;
+    height = window.innerHeight - 56;
+    svg.attr('width', width).attr('height', height).attr('viewBox', [0, 0, width, height]);
+
+    zoom = d3.zoom().scaleExtent([0.2, 4]).on('zoom', function(e) {
+        g.attr('transform', e.transform);
+        tf = e.transform;
+        document.getElementById('zoom-txt').textContent = Math.round(e.transform.k * 100) + '%';
+    });
+    svg.call(zoom);
+    svg.call(zoom.translateTo, 0.4, width / 2, height / 2);
+
+    var defs = svg.append('defs');
+    Object.keys(colors).forEach(function(t) {
+        defs.append('marker').attr('id', 'ar-' + t).attr('viewBox', '0 -4 8 8')
+            .attr('refX', 30).attr('refY', 0).attr('markerWidth', 5).attr('markerHeight', 5)
+            .attr('orient', 'auto').append('path').attr('d', 'M0,-4L8,0L0,4').attr('fill', colors[t]);
+    });
+
+    g = svg.append('g');
+    render();
+
+    window.addEventListener('resize', function() {
+        width = window.innerWidth;
+        height = window.innerHeight - 56;
+        svg.attr('width', width).attr('height', height).attr('viewBox', [0, 0, width, height]);
+        render();
+    });
+}
+
+function layoutTree() {
+    var layers = {source:[], ods:[], dwd:[], dws:[], ads:[], metric:[], report:[], task:[], app:[]};
+    nodes.forEach(function(n) {
+        if (layers[n.type]) layers[n.type].push(n);
+    });
+    var y = 50;
+    function ll(arr, ny) {
+        if (!arr.length) return;
+        var tw = arr.length * nodeW + (arr.length - 1) * gapX;
+        var sx = (width - tw) / 2 + nodeW / 2;
+        arr.forEach(function(n, i) {
+            n.x = sx + i * (nodeW + gapX);
+            n.y = ny;
+        });
+    }
+    ll(layers.source, y); y += nodeH + gapY;
+    ll(layers.ods, y); y += nodeH + gapY;
+    ll(layers.dwd, y); y += nodeH + gapY;
+    ll(layers.dws, y); y += nodeH + gapY;
+    ll(layers.ads, y); y += nodeH + gapY;
+    ll(layers.metric, y); y += nodeH + gapY;
+    ll(layers.report, y); y += nodeH + gapY;
+    ll(layers.task, y); y += nodeH + gapY;
+    ll(layers.app, y);
+}
+
+function layoutForce() {
+    sim = d3.forceSimulation(nodes)
+        .force('link', d3.forceLink(links).id(function(d) { return d.id; }).distance(160))
+        .force('charge', d3.forceManyBody().strength(-600))
+        .force('center', d3.forceCenter(width / 2, height / 2))
+        .force('collision', d3.forceCollide().radius(50))
+        .stop();
+    for (var i = 0; i < 200; i++) sim.tick();
+}
+
+function render() {
+    if (curLayout === 'tree') layoutTree();
+    else layoutForce();
+    g.selectAll('*').remove();
+
+    var lnks = g.append('g').selectAll('path').data(links).enter().append('path')
+        .attr('class', function(d) {
+            var s = nodes.find(function(n) { return n.id === d.s; });
+            return 'link' + (s && (s.type === 'ods' || s.type === 'dwd' || s.type === 'dws') ? ' link-flow' : '');
+        })
+        .attr('stroke', function(d) {
+            var s = nodes.find(function(n) { return n.id === d.s; });
+            return s ? colors[s.type] : '#666';
+        })
+        .attr('stroke-width', 1.5)
+        .attr('marker-end', function(d) {
+            var s = nodes.find(function(n) { return n.id === d.s; });
+            return s ? 'url(#ar-' + s.type + ')' : '';
+        })
+        .attr('d', function(d) {
+            var s = nodes.find(function(n) { return n.id === d.s; });
+            var t = nodes.find(function(n) { return n.id === d.t; });
+            if (!s || !t) return '';
+            return 'M' + s.x + ',' + (s.y + nodeH / 2) + ' L' + t.x + ',' + (t.y - nodeH / 2);
+        });
+
+    var ng = g.append('g').selectAll('g').data(nodes).enter().append('g')
+        .attr('class', 'node')
+        .attr('transform', function(d) { return 'translate(' + d.x + ',' + d.y + ')'; })
+        .call(d3.drag().on('drag', function(e, d) { d.x = e.x; d.y = e.y; render(); }))
+        .on('click', function(e, d) { e.stopPropagation(); showDetail(d); })
+        .on('mouseenter', function(e, d) { showTip(e, d); })
+        .on('mouseleave', hideTip);
+
+    ng.append('rect')
+        .attr('x', -nodeW / 2).attr('y', -nodeH / 2)
+        .attr('width', nodeW).attr('height', nodeH)
+        .attr('rx', 8)
+        .attr('fill', function(d) { return colors[d.type]; })
+        .attr('opacity', 0.9)
+        .attr('stroke', function(d) { return colors[d.type]; })
+        .attr('stroke-width', 1.5);
+
+    ng.append('text')
+        .attr('y', 5).attr('text-anchor', 'middle')
+        .attr('font-size', '18px')
+        .text(function(d) { return d.icon; });
+
+    ng.append('text')
+        .attr('y', nodeH / 2 + 14).attr('text-anchor', 'middle')
+        .attr('font-size', '9px').attr('fill', '#d1d5db')
+        .text(function(d) { return d.name.length > 9 ? d.name.slice(0, 7) + '..' : d.name; });
+
+    if (curLayout === 'force') {
+        sim.on('tick', function() {
+            ng.attr('transform', function(d) { return 'translate(' + d.x + ',' + d.y + ')'; });
+            lnks.attr('d', function(d) {
+                return 'M' + d.source.x + ',' + (d.source.y + nodeH / 2) + ' L' + d.target.x + ',' + (d.target.y - nodeH / 2);
+            });
+        });
+        sim.alpha(0.3).restart();
+    }
+}
+
+function showDetail(n) {
+    var c = colors[n.type];
+    var ln = layerNames[n.type] || n.type;
+    var mHtml = '';
+    if (n.m) {
+        mHtml = '<div class="meta">';
+        Object.keys(n.m).forEach(function(k) {
+            mHtml += '<div class="meta-item"><div class="meta-l">' + k + '</div><div class="meta-v">' + n.m[k] + '</div></div>';
+        });
+        mHtml += '</div>';
+    }
+    var up = links.filter(function(l) { return l.t === n.id; }).map(function(l) { return nodes.find(function(m) { return m.id === l.s; }); }).filter(Boolean);
+    var dn = links.filter(function(l) { return l.s === n.id; }).map(function(l) { return nodes.find(function(m) { return m.id === l.t; }); }).filter(Boolean);
+    var upHtml = up.length ? '<div class="sec"><div class="sec-title">上游依赖 (' + up.length + ')</div><div class="flow">' + up.map(function(u) {
+        return '<div class="flow-item" onclick="focusNode(\'' + u.id + '\')"><div class="flow-icon" style="background:' + colors[u.type] + '22">' + u.icon + '</div><div><div class="flow-name">' + u.name + '</div><div class="flow-t">' + layerNames[u.type] + '</div></div><div class="flow-arrow">←</div></div>';
+    }).join('') + '</div></div>' : '';
+    var dnHtml = dn.length ? '<div class="sec"><div class="sec-title">下游影响 (' + dn.length + ')</div><div class="flow">' + dn.map(function(d) {
+        return '<div class="flow-item" onclick="focusNode(\'' + d.id + '\')"><div class="flow-icon" style="background:' + colors[d.type] + '22">' + d.icon + '</div><div><div class="flow-name">' + d.name + '</div><div class="flow-t">' + layerNames[d.type] + '</div></div><div class="flow-arrow">→</div></div>';
+    }).join('') + '</div></div>' : '';
+    document.getElementById('panel-body').innerHTML = 
+        '<div class="badge b-' + n.type + '">' + n.icon + ' ' + ln + '</div>' +
+        '<div class="node-name">' + n.name + '</div>' +
+        '<div class="node-desc">' + n.desc + '</div>' +
+        '<div class="sec"><div class="sec-title">节点信息</div>' + mHtml + '</div>' +
+        upHtml + dnHtml;
+    document.getElementById('panel').classList.add('open');
+}
+
+function closePanel() {
+    document.getElementById('panel').classList.remove('open');
+}
+
+function focusNode(id) {
+    var n = nodes.find(function(m) { return m.id === id; });
+    if (!n) return;
+    svg.transition().duration(600).call(zoom.transform, d3.zoomIdentity.translate(width / 2, height / 2).scale(1.5).translate(-n.x, -n.y));
+    showDetail(n);
+}
+
+function showTip(e, d) {
+    var t = document.getElementById('tooltip');
+    t.querySelector('.tooltip-name').textContent = d.name;
+    t.querySelector('.tooltip-desc').textContent = layerNames[d.type] + ' · ' + d.desc;
+    t.style.left = e.pageX + 12 + 'px';
+    t.style.top = e.pageY - 10 + 'px';
+    t.classList.add('visible');
+}
+
+function hideTip() {
+    document.getElementById('tooltip').classList.remove('visible');
+}
+
+function setLayout(l) {
+    curLayout = l;
+    document.getElementById('btn-tree').classList.toggle('active', l === 'tree');
+    document.getElementById('btn-force').classList.toggle('active', l === 'force');
+    render();
+}
+
+function zoomIn() { svg.transition().duration(300).call(zoom.scaleBy, 1.4); }
+function zoomOut() { svg.transition().duration(300).call(zoom.scaleBy, 0.7); }
+function fitView() { svg.transition().duration(500).call(zoom.transform, d3.zoomIdentity.translate(30, 30).scale(0.5)); }
+
+window.focusNode = focusNode;
+init();
+})();
+</script>
+</body>
+</html>

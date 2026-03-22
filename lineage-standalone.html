@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>血缘图谱测试</title>
+<script src="https://d3js.org/d3.v7.min.js"></script>
+<style>
+body { margin: 0; background: #111; }
+#graph { width: 100vw; height: 100vh; }
+.node rect { cursor: pointer; }
+</style>
+</head>
+<body>
+<svg id="graph"></svg>
+<script>
+var nodes = [
+{id:'src_mysql', name:'MySQL用户中心', type:'source', icon:'🗄️', desc:'用户中心数据库'},
+{id:'src_order', name:'MySQL订单库', type:'source', icon:'🗄️', desc:'订单数据库'},
+{id:'ods_users', name:'ods_users', type:'ods', icon:'📊', desc:'用户原始表'},
+{id:'ods_orders', name:'ods_orders', type:'ods', icon:'📊', desc:'订单原始表'},
+{id:'ods_products', name:'ods_products', type:'ods', icon:'📊', desc:'商品原始表'},
+{id:'dwd_users', name:'dwd_dim_users', type:'dwd', icon:'📊', desc:'用户维度表'},
+{id:'dwd_orders', name:'dwd_fct_orders', type:'dwd', icon:'📊', desc:'订单事实表'},
+{id:'dws_profile', name:'dws_user_profile', type:'dws', icon:'📊', desc:'用户画像表'},
+{id:'dws_stats', name:'dws_order_stats', type:'dws', icon:'📊', desc:'订单统计表'},
+{id:'ads_gmv', name:'ads_trade_gmv', type:'ads', icon:'📊', desc:'GMV汇总表'},
+{id:'ads_users', name:'ads_user_stats', type:'ads', icon:'📊', desc:'用户统计表'},
+{id:'metric_gmv', name:'GMV', type:'metric', icon:'💰', desc:'商品交易总额'},
+{id:'metric_orders', name:'订单数', type:'metric', icon:'📦', desc:'有效订单数'},
+{id:'rpt_daily', name:'业务日报', type:'report', icon:'📑', desc:'核心业务日报'},
+{id:'rpt_user', name:'用户看板', type:'report', icon:'👤', desc:'用户分析看板'},
+{id:'task_sync', name:'数据同步', type:'task', icon:'⚡', desc:'数据同步任务'},
+{id:'task_etl', name:'数据清洗', type:'task', icon:'⚡', desc:'ETL清洗任务'},
+{id:'task_report', name:'报表生成', type:'task', icon:'⚡', desc:'报表生成任务'},
+{id:'app_board', name:'业务看板', type:'app', icon:'🚀', desc:'管理层看板'},
+];
+
+var links = [
+{s:'src_mysql', t:'ods_users'}, {s:'src_order', t:'ods_orders'},
+{s:'ods_users', t:'dwd_users'}, {s:'ods_orders', t:'dwd_orders'}, {s:'ods_products', t:'dwd_users'},
+{s:'dwd_users', t:'dws_profile'}, {s:'dwd_orders', t:'dws_profile'}, {s:'dwd_orders', t:'dws_stats'},
+{s:'dws_stats', t:'ads_gmv'}, {s:'dws_profile', t:'ads_users'},
+{s:'dwd_orders', t:'metric_gmv'}, {s:'dwd_orders', t:'metric_orders'},
+{s:'ads_gmv', t:'rpt_daily'}, {s:'ads_users', t:'rpt_user'},
+{s:'src_mysql', t:'task_sync'}, {s:'task_sync', t:'ods_users'},
+{s:'ods_orders', t:'task_etl'}, {s:'task_etl', t:'dwd_orders'},
+{s:'dws_stats', t:'task_report'}, {s:'task_report', t:'ads_gmv'},
+{s:'ads_gmv', t:'app_board'}, {s:'rpt_daily', t:'app_board'},
+];
+
+var colors = {
+source: '#3b82f6',
+ods: '#10b981',
+dwd: '#06b6d4',
+dws: '#8b5cf6',
+ads: '#f59e0b',
+metric: '#ec4899',
+report: '#f97316',
+task: '#64748b',
+app: '#ec4899'
+};
+
+var svg = d3.select('#graph');
+var width = window.innerWidth;
+var height = window.innerHeight;
+svg.attr('viewBox', [0, 0, width, height]);
+
+var g = svg.append('g');
+
+// 布局
+var layers = {source: [], ods: [], dwd: [], dws: [], ads: [], metric: [], report: [], task: [], app: []};
+nodes.forEach(function(n) {
+    if (layers[n.type]) layers[n.type].push(n);
+});
+
+var nodeW = 60, nodeH = 50, gapX = 60, gapY = 70;
+var y = 60;
+
+function layoutLevel(arr, curY) {
+    if (!arr.length) return;
+    var totalW = arr.length * nodeW + (arr.length - 1) * gapX;
+    var startX = (width - totalW) / 2 + nodeW / 2;
+    arr.forEach(function(n, i) {
+        n.x = startX + i * (nodeW + gapX);
+        n.y = curY;
+    });
+}
+
+layoutLevel(layers.source, y); y += nodeH + gapY;
+layoutLevel(layers.ods, y); y += nodeH + gapY;
+layoutLevel(layers.dwd, y); y += nodeH + gapY;
+layoutLevel(layers.dws, y); y += nodeH + gapY;
+layoutLevel(layers.ads, y); y += nodeH + gapY;
+layoutLevel(layers.metric, y); y += nodeH + gapY;
+layoutLevel(layers.report, y); y += nodeH + gapY;
+layoutLevel(layers.task, y); y += nodeH + gapY;
+layoutLevel(layers.app, y);
+
+// 绘制连线
+links.forEach(function(lk) {
+    var s = nodes.find(function(n) { return n.id === lk.s; });
+    var t = nodes.find(function(n) { return n.id === lk.t; });
+    if (!s || !t) return;
+    var c = colors[s.type] || '#666';
+    g.append('path')
+        .attr('d', 'M' + s.x + ',' + (s.y + nodeH/2) + ' L' + t.x + ',' + (t.y - nodeH/2))
+        .attr('fill', 'none')
+        .attr('stroke', c)
+        .attr('stroke-width', 1.5)
+        .attr('stroke-opacity', 0.5);
+});
+
+// 绘制节点
+nodes.forEach(function(n) {
+    var c = colors[n.type] || '#666';
+    var ng = g.append('g')
+        .attr('transform', 'translate(' + n.x + ',' + n.y + ')')
+        .style('cursor', 'pointer');
+    
+    ng.append('rect')
+        .attr('x', -nodeW/2)
+        .attr('y', -nodeH/2)
+        .attr('width', nodeW)
+        .attr('height', nodeH)
+        .attr('rx', 8)
+        .attr('fill', c)
+        .attr('opacity', 0.85)
+        .attr('stroke', c)
+        .attr('stroke-width', 1.5);
+    
+    ng.append('text')
+        .attr('y', 5)
+        .attr('text-anchor', 'middle')
+        .attr('font-size', '18px')
+        .text(n.icon);
+    
+    var shortName = n.name.length > 8 ? n.name.substring(0, 6) + '..' : n.name;
+    ng.append('text')
+        .attr('y', nodeH/2 + 16)
+        .attr('text-anchor', 'middle')
+        .attr('font-size', '10px')
+        .attr('fill', '#ccc')
+        .text(shortName);
+    
+    ng.on('mouseenter', function() {
+        d3.select(this).select('rect').attr('opacity', 1);
+    }).on('mouseleave', function() {
+        d3.select(this).select('rect').attr('opacity', 0.85);
+    });
+});
+
+console.log('血缘图谱渲染完成，共' + nodes.length + '个节点');
+</script>
+</body>
+</html>
